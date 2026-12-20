@@ -118,10 +118,7 @@ class Router:
             else:
                 await self._play_intro_emoji(chat_id)
         blocks, kb = await self._build_dashboard()
-        welcome_banner = (
-            f"{to_sans_bold('WELCOME BACK')}\n"
-            f"{to_sans_bold_italic('AI Group Controller')}"
-        )
+        welcome_banner = to_sans_bold("WELCOME BACK!")
         await self.ctx.bot.send_reveal_dashboard(
             chat_id,
             blocks,

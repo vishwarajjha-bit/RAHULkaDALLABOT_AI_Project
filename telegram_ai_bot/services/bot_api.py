@@ -388,16 +388,16 @@ def chunk_reveal_frames(text: str, words_per_step: int = 3) -> List[str]:
 
 def build_welcome_animation_frames(
     text: str,
-    chars_per_step: int = 4,
-    max_reveal_steps: int = 8,
+    chars_per_step: int = 1,
+    max_reveal_steps: Optional[int] = None,
 ) -> Tuple[List[str], List[str]]:
-    """Return (reveal_frames, erase_frames) for a smooth /start welcome typing-then-erase animation."""
+    """Return (reveal_frames, erase_frames) for a fast letter-by-letter /start welcome animation."""
     full = (text or "").strip()
     if not full:
         return [], []
     step_size = max(1, chars_per_step)
     raw: List[str] = []
-    idx = min(2, len(full))
+    idx = min(step_size, len(full))
     while idx < len(full):
         chunk = full[:idx].rstrip()
         if chunk and (not raw or chunk != raw[-1]):
@@ -406,7 +406,7 @@ def build_welcome_animation_frames(
     if not raw or raw[-1] != full:
         raw.append(full)
 
-    if len(raw) > max_reveal_steps:
+    if max_reveal_steps and len(raw) > max_reveal_steps:
         step = (len(raw) - 1) / max(1, max_reveal_steps - 1)
         reveal = []
         for i in range(max_reveal_steps):
@@ -728,25 +728,25 @@ class BotAPI:
         return await self.send_rich_message(chat_id, blocks)
 
     async def _play_welcome_animation(self, chat_id: int, welcome_text: str) -> None:
-        """Animate a bold welcome banner typing in smoothly, holding briefly, then erasing away."""
-        reveal, erase = build_welcome_animation_frames(welcome_text, chars_per_step=4, max_reveal_steps=8)
+        """Animate a bold welcome banner typing & erasing letter-by-letter at fast speed."""
+        reveal, erase = build_welcome_animation_frames(welcome_text, chars_per_step=1, max_reveal_steps=None)
         if not reveal:
             return
         sent = await self.send_message(chat_id, f"<b>{html.escape(reveal[0])}▌</b>", parse_mode="HTML")
         msg_id = int(sent["message_id"])
         try:
             for frame in reveal[1:]:
-                await asyncio.sleep(0.28)
+                await asyncio.sleep(0.14)
                 await self.edit_message(chat_id, msg_id, f"<b>{html.escape(frame)}▌</b>", parse_mode="HTML")
-            # Hold cleanly on the full bold welcome banner (no cursor)
+            # Brief hold on full bold welcome banner (no cursor)
             await self.edit_message(chat_id, msg_id, f"<b>{html.escape(reveal[-1])}</b>", parse_mode="HTML")
-            await asyncio.sleep(0.8)
-            # Smooth reverse erase animation
+            await asyncio.sleep(0.45)
+            # Fast letter-by-letter reverse erase animation
             for frame in erase:
                 await self.edit_message(chat_id, msg_id, f"<b>{html.escape(frame)}▌</b>", parse_mode="HTML")
-                await asyncio.sleep(0.22)
-        except Exception:
-            pass
+                await asyncio.sleep(0.02)
+        except Exception as exc:
+            logger.debug("Welcome animation ended early: %s", exc)
         finally:
             await self.delete_message(chat_id, msg_id)
 

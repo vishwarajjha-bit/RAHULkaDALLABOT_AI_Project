@@ -253,12 +253,12 @@ class TestPromptsAndBotAPI(unittest.TestCase):
         self.assertNotIn("&lt;tg-emoji", plain_html)
 
     def test_welcome_animation_reveal_and_erase(self) -> None:
-        banner = f"{to_sans_bold('WELCOME BACK')}\n{to_sans_bold('AI Controller')}"
-        reveal, erase = build_welcome_animation_frames(banner, chars_per_step=4, max_reveal_steps=8)
-        self.assertGreaterEqual(len(reveal), 4)
-        self.assertEqual(reveal[0], banner[:2])
+        banner = to_sans_bold("WELCOME BACK!")
+        reveal, erase = build_welcome_animation_frames(banner, chars_per_step=1)
+        # 12 non-space characters -> 12 distinct typing frames, starting at first letter
+        self.assertEqual(reveal[0], banner[0])
         self.assertEqual(reveal[-1], banner)
-        # Strictly growing lengths for real typing effect
+        self.assertEqual(len(reveal), len(banner.replace(" ", "")))
         for a, b in zip(reveal, reveal[1:]):
             self.assertLess(len(a), len(b))
         self.assertEqual(len(erase), len(reveal) - 1)
