@@ -136,6 +136,7 @@ class APInexClient:
         emoji_level: str = "medium",
         mode: str = "reply_only",
         my_tg_id: int = 0,
+        account_username: str = "",
     ) -> str:
         """Generate a short, natural Hinglish reply based on recent chat context."""
         messages = build_chat_messages(
@@ -146,6 +147,7 @@ class APInexClient:
             emoji_level=emoji_level,
             mode=mode,
             my_tg_id=my_tg_id,
+            account_username=account_username,
         )
         raw = await self.chat_completion(
             messages=messages,

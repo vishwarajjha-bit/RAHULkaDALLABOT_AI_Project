@@ -279,7 +279,7 @@ class AccountsUI:
                 chat_id,
                 title=f"Custom DM Reply — #{account_id}",
                 title_html=f"{e.render_html('dm')} {to_sans_bold(f'Custom DM Reply — #{account_id}')}",
-                body="Message bhejein jo kisi ke DM karne par automatic jayega.",
+                body="Message bhejein jo kisi ke DM karne par automatic jayega. (Optional: {name} likhne se samne wale ka naam aa jayega!)",
                 quote="Global default wapas use karne ke liye CLEAR bhejein.",
                 rows=back_home_kb(f"acc:view:{account_id}", e),
                 replace_msg_id=msg_id,

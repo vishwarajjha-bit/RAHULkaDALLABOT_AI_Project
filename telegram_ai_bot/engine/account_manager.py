@@ -27,6 +27,7 @@ from core.database import Database
 from core.security import SessionCipher, mask_phone
 from services.apinex_client import APInexClient
 from services.backup_service import BackupService
+from services.prompts import clean_display_name, name_called_in_text
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +121,8 @@ class AccountManager:
 
             me = await client.get_me()
             tg_uid = int(me.id)
+            fresh_name = f"{getattr(me, 'first_name', '') or ''} {getattr(me, 'last_name', '') or ''}".strip() or str(acc.get("display_name") or "Account")
+            fresh_username = f"@{me.username}" if getattr(me, "username", None) else ""
             self.clients[account_id] = client
             self.account_tg_ids[account_id] = tg_uid
             self.managed_tg_ids.add(tg_uid)
@@ -128,8 +131,14 @@ class AccountManager:
             async def _on_incoming(event: Any) -> None:
                 await self._handle_incoming_message(account_id, client, event)
 
-            await self.db.update_account(account_id, status="online", last_error="")
-            logger.info("Started account #%s (%s)", account_id, acc.get("display_name"))
+            await self.db.update_account(
+                account_id,
+                display_name=fresh_name,
+                username=fresh_username,
+                status="online",
+                last_error="",
+            )
+            logger.info("Started account #%s (%s | %s)", account_id, fresh_name, fresh_username or "no-username")
             return True
         except Exception as exc:
             logger.warning("Failed to start account #%s: %s", account_id, exc)
@@ -255,12 +264,18 @@ class AccountManager:
             return
 
         sender_name = "Member"
+        sender_username = ""
         if sender_id != 0:
             try:
                 sender = await event.get_sender()
                 if getattr(sender, "bot", False) or getattr(sender, "deleted", False):
                     return
-                sender_name = getattr(sender, "first_name", None) or getattr(sender, "title", None) or "Member"
+                first = getattr(sender, "first_name", None) or ""
+                last = getattr(sender, "last_name", None) or ""
+                title = getattr(sender, "title", None) or ""
+                sender_username = getattr(sender, "username", None) or ""
+                raw_full = f"{first} {last}".strip() or title
+                sender_name = clean_display_name(raw_full, username=sender_username, fallback="Member")
             except Exception:
                 sender_name = "Member"
         else:
@@ -270,7 +285,7 @@ class AccountManager:
         if event.is_private:
             if getattr(event, "out", False):
                 return
-            await self._handle_dm(account_id, acc, client, event, sender_id)
+            await self._handle_dm(account_id, acc, client, event, sender_id, sender_name=sender_name)
             return
 
         if not (event.is_group or event.is_channel):
@@ -315,8 +330,14 @@ class AccountManager:
             logger.info("Skip group msg (acc #%s, grp %s): loop_guard blocked", account_id, group_id)
             return
 
-        # Determine if this message directly targets this account (reply or @mention)
+        # Determine if this message directly targets this account (reply, @mention, or calling its name)
         is_mentioned = bool(getattr(event, "mentioned", False))
+        self_clean_name = clean_display_name(
+            str(acc.get("display_name", "")),
+            username=str(acc.get("username", "")),
+            fallback="",
+        )
+        is_name_called = name_called_in_text(text, self_clean_name, str(acc.get("username", "")))
         is_reply_to_me = False
         if reply_to_msg_id:
             try:
@@ -328,24 +349,27 @@ class AccountManager:
             except Exception as exc:
                 logger.warning("get_reply_message failed (acc #%s, grp %s): %s", account_id, group_id, exc)
 
+        is_targeted = is_reply_to_me or is_mentioned or is_name_called
+
         if ai_mode == "reply_only":
-            if not (is_reply_to_me or is_mentioned):
+            if not is_targeted:
                 logger.info(
-                    "Skip group msg (acc #%s, grp %s): reply_only mode (is_reply_to_me=%s, is_mentioned=%s, reply_to=%s)",
+                    "Skip group msg (acc #%s, grp %s): reply_only mode (is_reply_to_me=%s, is_mentioned=%s, name_called=%s, reply_to=%s)",
                     account_id,
                     group_id,
                     is_reply_to_me,
                     is_mentioned,
+                    is_name_called,
                     reply_to_msg_id,
                 )
                 return
         elif ai_mode == "active":
             prob = float(gc.get("reply_probability", 0.35))
-            if not (is_reply_to_me or is_mentioned) and random.random() > prob:
+            if not is_targeted and random.random() > prob:
                 return
 
         cooldown_sec = int(gc.get("cooldown_seconds", 20))
-        if not (is_reply_to_me or is_mentioned) and not self.cooldowns.is_ready((account_id, group_id), cooldown_sec):
+        if not is_targeted and not self.cooldowns.is_ready((account_id, group_id), cooldown_sec):
             logger.info("Skip group msg (acc #%s, grp %s): cooldown active", account_id, group_id)
             return
 
@@ -358,17 +382,19 @@ class AccountManager:
             return
 
         logger.info(
-            "Queued AI reply (acc #%s, grp %s, mode=%s, reply_to_me=%s, mentioned=%s): %r",
+            "Queued AI reply (acc #%s, grp %s, from=%s, mode=%s, reply=%s, mention=%s, name=%s): %r",
             account_id,
             group_id,
+            sender_name,
             ai_mode,
             is_reply_to_me,
             is_mentioned,
+            is_name_called,
             text[:80],
         )
 
         # Remember if ANY message in this burst directly targeted us
-        target_flag = is_reply_to_me or is_mentioned
+        target_flag = is_targeted
         self.debouncer.schedule(
             account_id,
             group_id,
@@ -414,6 +440,7 @@ class AccountManager:
                     emoji_level=str(acc.get("emoji_level", "medium")),
                     mode=ai_mode,
                     my_tg_id=my_tg_id,
+                    account_username=str(acc.get("username", "")),
                 )
                 if not reply_text or reply_text == "[SKIP]":
                     logger.info("AI returned empty/[SKIP] (acc #%s, grp %s)", account_id, group_id)
@@ -459,6 +486,7 @@ class AccountManager:
         client: Any,
         event: Any,
         sender_id: int,
+        sender_name: str = "Friend",
     ) -> None:
         from telethon.errors import FloodWaitError
 
@@ -471,6 +499,10 @@ class AccountManager:
         if not reply_text:
             logger.info("Skip DM (acc #%s, from %s): reply text is empty", account_id, sender_id)
             return
+
+        # Support optional {name} placeholder cleanly without risking format() errors
+        first_name = (sender_name or "Friend").strip().split()[0]
+        reply_text = reply_text.replace("{name}", first_name)
 
         raw_cd = acc.get("dm_cooldown_hours")
         cd_hours = self.settings.default_dm_cooldown_hours if raw_cd is None else max(0, int(raw_cd))

@@ -159,6 +159,29 @@ class TestPromptsAndBotAPI(unittest.TestCase):
         self.assertTrue(contains_ai_self_reference("chill na, main toh sirf AI hoon 😉"))
         self.assertFalse(contains_ai_self_reference("arre kya scene hai bhai"))
 
+    def test_name_detection_and_identity_context(self) -> None:
+        from services.prompts import clean_display_name, name_called_in_text
+
+        self.assertEqual(clean_display_name("𝐽 𝐴 𝑆 𝑀 𝐼 𝑁 𝐸 💕"), "Jasmine")
+        self.assertEqual(clean_display_name("𝐑𝐚𝐡𝐮𝐥 𝐒𝐡𝐚𝐫𝐦𝐚"), "Rahul Sharma")
+        self.assertEqual(clean_display_name("💕✨", username="@priya_x"), "priya_x")
+        self.assertTrue(name_called_in_text("hey jasmine kya scene", "Jasmine"))
+        self.assertTrue(name_called_in_text("cc @jasmine_bot", "JS", "@jasmine_bot"))
+        self.assertFalse(name_called_in_text("hello everyone", "Jasmine"))
+        self.assertFalse(name_called_in_text("ajay bhai", "Aj"))
+
+        msgs = build_chat_messages(
+            "𝐽 𝐴 𝑆 𝑀 𝐼 𝑁 𝐸 💕",
+            "Be witty.",
+            [ContextMessage(1, 10, "𝐑𝐚𝐡𝐮𝐥", "hello")],
+            my_tg_id=99,
+            account_username="@jasmine_id",
+        )
+        sys_txt = msgs[0]["content"]
+        self.assertIn("Jasmine (@jasmine_id)", sys_txt)
+        self.assertIn("Person you are replying to right now: Rahul", sys_txt)
+        self.assertEqual(msgs[1]["content"], "Rahul: hello")
+
     def test_clean_short_reply_and_parse_lines(self) -> None:
         self.assertEqual(clean_short_reply('"Rahul: Arre mast idea hai yaar!"'), "Arre mast idea hai yaar!")
         self.assertEqual(clean_short_reply("[SKIP]"), "[SKIP]")

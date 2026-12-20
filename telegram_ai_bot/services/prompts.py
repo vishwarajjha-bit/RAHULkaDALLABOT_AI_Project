@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from typing import Dict, List
+import unicodedata
+from typing import Dict, List, Optional
 
 from config.constants import DEFAULT_PERSONA_DESCRIPTION
 from core.context_buffer import ContextMessage
@@ -33,6 +34,64 @@ def contains_ai_self_reference(reply: str) -> bool:
     return bool(_SELF_AI_MENTION_RE.search(reply or ""))
 
 
+def clean_display_name(raw: str, username: str = "", fallback: str = "Member") -> str:
+    """Normalize stylized Unicode Telegram names into clean, LLM-readable text."""
+    text = unicodedata.normalize("NFKD", raw or "")
+    # Drop combining marks (accents/decorations) and keep readable letters, digits, basic separators
+    kept_chars: List[str] = []
+    for ch in text:
+        cat = unicodedata.category(ch)
+        if cat.startswith(("L", "N")) or ch in {" ", "-", "'", "_"}:
+            kept_chars.append(ch)
+        elif cat.startswith("Z"):
+            kept_chars.append(" ")
+    cleaned = re.sub(r"\s+", " ", "".join(kept_chars)).strip(" -_'")
+
+    # Collapse aesthetic single-letter spacing like "J A S M I N E" -> "JASMINE"
+    tokens = cleaned.split()
+    if len(tokens) >= 3 and sum(1 for t in tokens if len(t) == 1 and t.isalpha()) >= len(tokens) - 1:
+        merged: List[str] = []
+        buf = ""
+        for t in tokens:
+            if len(t) == 1 and t.isalpha():
+                buf += t
+            else:
+                if buf:
+                    merged.append(buf)
+                    buf = ""
+                merged.append(t)
+        if buf:
+            merged.append(buf)
+        cleaned = " ".join(merged)
+
+    # Convert noisy ALL-CAPS single/short words like "JASMINE" -> "Jasmine"
+    if cleaned and cleaned.isupper() and len(cleaned) >= 3:
+        cleaned = cleaned.title()
+
+    cleaned = cleaned[:32].strip()
+    if cleaned:
+        return cleaned
+    clean_user = (username or "").strip().lstrip("@")
+    if clean_user:
+        return clean_user[:32]
+    return fallback
+
+
+def name_called_in_text(text: str, self_name: str, self_username: str = "") -> bool:
+    """Return True when someone calls this account by its clean first name or @username."""
+    msg = (text or "").strip()
+    if not msg:
+        return False
+    low = msg.lower()
+    uname = (self_username or "").strip().lstrip("@").lower()
+    if uname and f"@{uname}" in low:
+        return True
+    first = (self_name or "").strip().split()[0].lower() if (self_name or "").strip() else ""
+    if len(first) >= 3 and first.isalpha():
+        return bool(re.search(rf"\b{re.escape(first)}\b", low))
+    return False
+
+
 def _emoji_instruction(emoji_level: str) -> str:
     lvl = (emoji_level or "medium").strip().lower()
     if lvl == "low":
@@ -49,8 +108,11 @@ def build_system_prompt(
     emoji_level: str = "medium",
     mode: str = "reply_only",
     user_asked_ai: bool = False,
+    account_username: str = "",
+    latest_sender_name: str = "",
+    participant_names: Optional[List[str]] = None,
 ) -> str:
-    """Build a persona-first system prompt where user-defined DO/DON'T rules strictly win.
+    """Build a persona-first system prompt with full self/sender name awareness.
 
     Removes rigid canned examples that caused robotic/repetitive replies, while staying
     100% honest when someone directly asks whether this account is AI-controlled.
@@ -58,9 +120,29 @@ def build_system_prompt(
     raw_persona = (persona or "").strip()
     is_custom_persona = bool(raw_persona and raw_persona != DEFAULT_PERSONA_DESCRIPTION.strip())
     persona_text = raw_persona or DEFAULT_PERSONA_DESCRIPTION
+    clean_self = clean_display_name(account_name, username=account_username, fallback="Friend")
+    uname_clean = (account_username or "").strip().lstrip("@")
+    self_identity = f"{clean_self}"
+    if uname_clean:
+        self_identity += f" (@{uname_clean})"
+    if account_name and account_name.strip() and account_name.strip() != clean_self:
+        self_identity += f" [display: {account_name.strip()[:40]}]"
+
+    id_lines = [f"- Your own name/ID: {self_identity}"]
+    if latest_sender_name:
+        id_lines.append(f"- Person you are replying to right now: {latest_sender_name}")
+    if participant_names and len(participant_names) > 1:
+        id_lines.append(f"- Other people in recent chat: {', '.join(participant_names[:8])}")
+    id_lines.append(
+        "- Know your own name and who sent each message. React naturally if someone calls your name/username, "
+        "and use the other person's name naturally when it fits (don't force it into every single line). "
+        "Never confuse yourself with another sender or mix up two different people."
+    )
+    identity_block = "\n".join(id_lines)
+
     group_line = f"Group: {group_title}\n" if group_title else ""
     mode_note = (
-        "Someone directly replied to or mentioned you—answer specifically what they just said."
+        "Someone directly replied to, called, or mentioned you—answer specifically what they just said."
         if mode == "reply_only"
         else "Jump into the ongoing chat only if it fits naturally; otherwise output exactly [SKIP]."
     )
@@ -84,8 +166,10 @@ def build_system_prompt(
             f"- {_emoji_instruction(emoji_level)}\n"
         )
     return (
-        f"You are texting on Telegram as '{account_name}'.\n"
+        f"You are texting on Telegram as '{clean_self}'.\n"
         f"{group_line}"
+        "=== IDENTITY & NAMES ===\n"
+        f"{identity_block}\n"
         "=== HIGHEST-PRIORITY CHARACTER INSTRUCTIONS (OBEY 100%) ===\n"
         f"{persona_text}\n"
         "============================================================\n"
@@ -113,14 +197,23 @@ def build_chat_messages(
     mode: str = "reply_only",
     max_history: int = 16,
     my_tg_id: int = 0,
+    account_username: str = "",
 ) -> List[Dict[str, str]]:
-    """Convert rolling group history into native multi-turn OpenAI chat messages."""
+    """Convert rolling group history into native multi-turn OpenAI chat messages with sender names."""
     recent = history[-max_history:]
     last_user_text = ""
-    for m in reversed(recent):
+    latest_sender_name = ""
+    participant_names: List[str] = []
+    seen_senders = set()
+
+    for m in recent:
         if not (my_tg_id and m.sender_id == my_tg_id) and (m.text or "").strip():
+            sname = clean_display_name(m.sender_name, fallback="Member")
+            if m.sender_id not in seen_senders:
+                seen_senders.add(m.sender_id)
+                participant_names.append(sname)
             last_user_text = m.text
-            break
+            latest_sender_name = sname
 
     system_prompt = build_system_prompt(
         account_name=account_name,
@@ -129,16 +222,11 @@ def build_chat_messages(
         emoji_level=emoji_level,
         mode=mode,
         user_asked_ai=user_asked_about_ai(last_user_text),
+        account_username=account_username,
+        latest_sender_name=latest_sender_name,
+        participant_names=participant_names,
     )
     messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
-
-    # Track whether multiple distinct people are talking so we only prefix names when needed
-    non_self_senders = {
-        m.sender_id
-        for m in recent
-        if not (my_tg_id and m.sender_id == my_tg_id) and (m.text or "").strip()
-    }
-    multi_user = len(non_self_senders) > 1
 
     for msg in recent:
         clean_text = (msg.text or "").replace("\n", " ").strip()
@@ -148,7 +236,8 @@ def build_chat_messages(
         if is_self:
             messages.append({"role": "assistant", "content": clean_text})
         else:
-            content = f"{msg.sender_name}: {clean_text}" if multi_user else clean_text
+            sname = clean_display_name(msg.sender_name, fallback="Member")
+            content = f"{sname}: {clean_text}"
             # Merge consecutive user messages into one turn for cleaner model adherence
             if len(messages) > 1 and messages[-1]["role"] == "user":
                 messages[-1]["content"] += f"\n{content}"
