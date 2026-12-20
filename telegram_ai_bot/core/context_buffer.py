@@ -20,6 +20,8 @@ class ContextMessage:
     timestamp: float = field(default_factory=time.time)
     reply_to_msg_id: Optional[int] = None
     is_managed_account: bool = False
+    reply_to_sender: str = ""
+    reply_to_text: str = ""
 
 
 class ContextBuffer:

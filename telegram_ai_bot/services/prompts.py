@@ -136,7 +136,8 @@ def build_system_prompt(
     id_lines.append(
         "- Know your own name and who sent each message. React naturally if someone calls your name/username, "
         "and use the other person's name naturally when it fits (don't force it into every single line). "
-        "Never confuse yourself with another sender or mix up two different people."
+        "Pay close attention to `(replying to X's message: \"...\")` — distinguish between YOUR own messages "
+        "and other people's messages, even if someone else happens to share the same display name!"
     )
     identity_block = "\n".join(id_lines)
 
@@ -237,7 +238,15 @@ def build_chat_messages(
             messages.append({"role": "assistant", "content": clean_text})
         else:
             sname = clean_display_name(msg.sender_name, fallback="Member")
-            content = f"{sname}: {clean_text}"
+            reply_ctx = ""
+            if msg.reply_to_sender or msg.reply_to_text:
+                r_who = (msg.reply_to_sender or "someone").strip()
+                r_txt = (msg.reply_to_text or "").replace("\n", " ").strip()[:140]
+                if r_txt:
+                    reply_ctx = f' (replying to {r_who}\'s message: "{r_txt}")'
+                else:
+                    reply_ctx = f" (replying to {r_who})"
+            content = f"{sname}{reply_ctx}: {clean_text}"
             # Merge consecutive user messages into one turn for cleaner model adherence
             if len(messages) > 1 and messages[-1]["role"] == "user":
                 messages[-1]["content"] += f"\n{content}"

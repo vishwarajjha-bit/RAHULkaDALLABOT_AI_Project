@@ -182,6 +182,29 @@ class TestPromptsAndBotAPI(unittest.TestCase):
         self.assertIn("Person you are replying to right now: Rahul", sys_txt)
         self.assertEqual(msgs[1]["content"], "Rahul: hello")
 
+        # Verify replied-to message author/text is passed inline so same-name users aren't confused
+        reply_msgs = build_chat_messages(
+            "𝐽 𝐴 𝑆 𝑀 𝐼 𝑁 𝐸 💕",
+            "Be witty.",
+            [
+                ContextMessage(
+                    5,
+                    22,
+                    "Lakshman",
+                    "@unfunny_ladki iss ladki ka naam batao",
+                    reply_to_msg_id=2,
+                    reply_to_sender="Jasmine (another user, NOT you)",
+                    reply_to_text="Chiiii rahul mera hai tum nhi ho",
+                )
+            ],
+            my_tg_id=99,
+            account_username="@unfunny_ladki",
+        )
+        self.assertIn(
+            'Lakshman (replying to Jasmine (another user, NOT you)\'s message: "Chiiii rahul mera hai tum nhi ho")',
+            reply_msgs[1]["content"],
+        )
+
     def test_clean_short_reply_and_parse_lines(self) -> None:
         self.assertEqual(clean_short_reply('"Rahul: Arre mast idea hai yaar!"'), "Arre mast idea hai yaar!")
         self.assertEqual(clean_short_reply("[SKIP]"), "[SKIP]")

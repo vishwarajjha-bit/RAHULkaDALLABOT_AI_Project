@@ -315,6 +315,45 @@ class AccountManager:
         if not is_managed_sender:
             self.loop_guard.record_human_message(group_id)
 
+        self_clean_name = clean_display_name(
+            str(acc.get("display_name", "")),
+            username=str(acc.get("username", "")),
+            fallback="",
+        )
+        is_reply_to_me = False
+        reply_to_sender = ""
+        reply_to_text = ""
+        if reply_to_msg_id:
+            try:
+                replied = await event.get_reply_message()
+                if replied:
+                    replied_sender_id = int(getattr(replied, "sender_id", 0) or 0)
+                    raw_r_text = (getattr(replied, "raw_text", None) or "").strip()
+                    reply_to_text = raw_r_text[:140] if raw_r_text else "[photo/sticker/media]"
+                    if bool(getattr(replied, "out", False)) or (my_tg_id and replied_sender_id == my_tg_id):
+                        is_reply_to_me = True
+                        reply_to_sender = f"YOUR ({self_clean_name or 'you'})"
+                    else:
+                        r_sender = await replied.get_sender()
+                        if r_sender is not None:
+                            r_first = getattr(r_sender, "first_name", None) or ""
+                            r_last = getattr(r_sender, "last_name", None) or ""
+                            r_title = getattr(r_sender, "title", None) or ""
+                            r_uname = getattr(r_sender, "username", None) or ""
+                            r_raw = f"{r_first} {r_last}".strip() or r_title
+                            r_clean = clean_display_name(r_raw, username=r_uname, fallback="Someone")
+                            if self_clean_name and r_clean.lower() == self_clean_name.lower():
+                                tag = f"@{r_uname}" if r_uname else "another user, NOT you"
+                                reply_to_sender = f"{r_clean} ({tag})"
+                            elif r_uname:
+                                reply_to_sender = f"{r_clean} (@{r_uname})"
+                            else:
+                                reply_to_sender = r_clean
+                        else:
+                            reply_to_sender = "Someone"
+            except Exception as exc:
+                logger.warning("get_reply_message failed (acc #%s, grp %s): %s", account_id, group_id, exc)
+
         ctx_msg = ContextMessage(
             msg_id=int(event.id),
             sender_id=sender_id,
@@ -322,6 +361,8 @@ class AccountManager:
             text=text,
             reply_to_msg_id=reply_to_msg_id,
             is_managed_account=is_managed_sender,
+            reply_to_sender=reply_to_sender,
+            reply_to_text=reply_to_text,
         )
         self.context_buffer.add(account_id, group_id, ctx_msg)
 
@@ -332,23 +373,7 @@ class AccountManager:
 
         # Determine if this message directly targets this account (reply, @mention, or calling its name)
         is_mentioned = bool(getattr(event, "mentioned", False))
-        self_clean_name = clean_display_name(
-            str(acc.get("display_name", "")),
-            username=str(acc.get("username", "")),
-            fallback="",
-        )
         is_name_called = name_called_in_text(text, self_clean_name, str(acc.get("username", "")))
-        is_reply_to_me = False
-        if reply_to_msg_id:
-            try:
-                replied = await event.get_reply_message()
-                if replied:
-                    replied_sender = int(getattr(replied, "sender_id", 0) or 0)
-                    if bool(getattr(replied, "out", False)) or (my_tg_id and replied_sender == my_tg_id):
-                        is_reply_to_me = True
-            except Exception as exc:
-                logger.warning("get_reply_message failed (acc #%s, grp %s): %s", account_id, group_id, exc)
-
         is_targeted = is_reply_to_me or is_mentioned or is_name_called
 
         if ai_mode == "reply_only":
