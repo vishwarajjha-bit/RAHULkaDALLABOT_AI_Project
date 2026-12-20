@@ -46,6 +46,7 @@ class Router:
         groups = await self.ctx.db.list_group_configs()
         active_groups = sum(1 for g in groups if g.get("enabled"))
         schedules = await self.ctx.db.list_pending_schedules()
+        trigger_words = await self.ctx.db.list_trigger_words()
         anim_on = await self.ctx.get_bool_setting("start_animation", self.ctx.settings.default_start_animation)
 
         e = self.ctx.emojis
@@ -68,6 +69,7 @@ class Router:
         raw_metrics = [
             ("accounts", "Accounts Online", f"{online_count} / {len(accounts)}", f"<b>{online_count} / {len(accounts)}</b>"),
             ("chat", "Active AI Groups", f"{active_groups}", f"<b>{active_groups}</b>"),
+            ("target", "Trigger Words", f"{len(trigger_words)}", f"<b>{len(trigger_words)}</b>"),
             ("schedule", "Pending Schedules", f"{len(schedules)}", f"<b>{len(schedules)}</b>"),
             ("spark", "Premium Emojis", f"{emo_stats['pool_size']} ({emo_stats['bound_slots']}/{emo_stats['total_slots']})", f"<b>{emo_stats['pool_size']}</b> ({emo_stats['bound_slots']}/{emo_stats['total_slots']})"),
             ("fire", "APInex Model", self.ctx.settings.apinex_model, f"<code>{html.escape(self.ctx.settings.apinex_model)}</code>"),
@@ -141,6 +143,84 @@ class Router:
             title_html=f"{e.render_html('media')} {to_sans_bold('Dashboard Video Manager')}",
             table=tbl,
             quote="Yeh video main headline ke thik neeche show hogi. Bot DM me seedha koi bhi MP4 video ya GIF/animation upload kar sakte ho!",
+            rows=kb,
+            replace_msg_id=msg_id,
+        )
+
+    async def show_trigger_words_menu(self, chat_id: int, msg_id: int | None = None, page: int = 0) -> None:
+        e = self.ctx.emojis
+        words = await self.ctx.db.list_trigger_words()
+        per_page = 12
+        total_pages = max(1, (len(words) + per_page - 1) // per_page)
+        page = max(0, min(page, total_pages - 1))
+        chunk = words[page * per_page : (page + 1) * per_page]
+
+        tbl = None
+        if chunk:
+            tbl = rich_table(
+                headers=[to_small_caps("#"), to_small_caps("Trigger Word")],
+                rows=[
+                    (
+                        str(page * per_page + idx + 1),
+                        (str(item["word"]), f"<code>{html.escape(str(item['word']))}</code>"),
+                    )
+                    for idx, item in enumerate(chunk)
+                ],
+            )
+
+        kb: List[List[Dict[str, Any]]] = [
+            [icon_btn("Add Word", "trg:add", "add", e, style="success")],
+        ]
+        if chunk:
+            # Compact 2-per-row tap-to-delete buttons
+            row_buf: List[Dict[str, Any]] = []
+            for item in chunk:
+                label = str(item["word"])
+                if len(label) > 16:
+                    label = label[:15] + "…"
+                row_buf.append(
+                    icon_btn(
+                        label,
+                        f"trg:del:{item['id']}:{page}",
+                        "trash",
+                        e,
+                        style="danger",
+                        premium_font=False,
+                    )
+                )
+                if len(row_buf) == 2:
+                    kb.append(row_buf)
+                    row_buf = []
+            if row_buf:
+                kb.append(row_buf)
+
+        nav_row: List[Dict[str, Any]] = []
+        if page > 0:
+            nav_row.append(icon_btn("Prev", f"trg:page:{page - 1}", "back", e, style="primary"))
+        if page < total_pages - 1:
+            nav_row.append(icon_btn("Next", f"trg:page:{page + 1}", "arrow", e, style="primary"))
+        if nav_row:
+            kb.append(nav_row)
+
+        if words:
+            kb.append([icon_btn("Clear All", "trg:clear", "cancel", e, style="danger")])
+        kb.append([icon_btn("Dashboard", "dash:home", "home", e, style="primary")])
+
+        title_plain = f"Trigger Words ({len(words)})"
+        title_html = f"{e.render_html('target')} {to_sans_bold(title_plain)}"
+        if words:
+            body_txt = f"Page {page + 1}/{total_pages}. Kisi bhi word button pe tap karke remove kar sakte ho."
+            quote_txt = "Group me koi bhi ye word/phrase likhega (capital ya small — jaise 'hi', 'HI', 'Hi bhai'), bot seedha usko reply karke conversation start kar dega!"
+        else:
+            body_txt = "Abhi koi trigger word saved nahi hai. 'Add Word' dabake ek-ek karke jitne chahe words add karo!"
+            quote_txt = "Case-insensitive matching active hai — 'hi' add karne pe 'hi', 'HI', 'Hi!' sab match honge."
+        await self.ctx.bot.send_rich_panel(
+            chat_id,
+            title=title_plain,
+            title_html=title_html,
+            table=tbl,
+            body=body_txt,
+            quote=quote_txt,
             rows=kb,
             replace_msg_id=msg_id,
         )
@@ -378,7 +458,42 @@ class Router:
             return
 
         state = self.ctx.states.get(user_id, "")
-        if state == "set_global_dm":
+        if state == "trg_add":
+            added, _wid, norm = await self.ctx.db.add_trigger_word(text)
+            if not norm:
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Empty Word",
+                    title_html=f"{e.render_html('warn')} {to_sans_bold('Empty Trigger Word')}",
+                    body="Koi valid word ya phrase bhejein (jaise hi, hello, gm).",
+                    rows=[[icon_btn("Done / View List", "trg:menu", "target", e, style="primary")]],
+                )
+                return
+            all_words = await self.ctx.db.list_trigger_words()
+            if added:
+                title_plain = "Trigger Word Added!"
+                title_html = f"{e.render_html('check')} {to_sans_bold(title_plain)}"
+                body_plain = f"Added: {norm} (Total: {len(all_words)})"
+                body_html = f"Added: <code>{html.escape(norm)}</code>  •  Total: <b>{len(all_words)}</b>"
+            else:
+                title_plain = "Already Added"
+                title_html = f"{e.render_html('warn')} {to_sans_bold(title_plain)}"
+                body_plain = f"'{norm}' pehle se list me hai! (Total: {len(all_words)})"
+                body_html = f"<code>{html.escape(norm)}</code> pehle se list me hai!  •  Total: <b>{len(all_words)}</b>"
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title=title_plain,
+                title_html=title_html,
+                body=body_plain,
+                body_html=body_html,
+                quote="Agla word type karke bhejte raho (capital ya small farak nahi padta). Khatam hone pe 'Done / View List' dabao!",
+                rows=[
+                    [icon_btn("Done / View List", "trg:menu", "target", e, style="success")],
+                    [icon_btn("Dashboard", "dash:home", "home", e, style="primary")],
+                ],
+            )
+            return
+        elif state == "set_global_dm":
             await self.ctx.db.set_setting("global_dm_reply", text[:600])
             self.ctx.accounts.clear_dm_cooldowns()
             self.ctx.clear_state(user_id)
@@ -732,6 +847,42 @@ class Router:
             await self.ctx.bot.answer_callback(cb_id)
             await self.ctx.bot.delete_message(chat_id, msg_id)
             await self.show_dashboard(chat_id, animate=False)
+        elif data == "trg:menu":
+            self.ctx.clear_state(user_id)
+            await self.ctx.bot.answer_callback(cb_id)
+            await self.show_trigger_words_menu(chat_id, msg_id, page=0)
+        elif data.startswith("trg:page:"):
+            self.ctx.clear_state(user_id)
+            page = int(data.split(":")[2]) if data.split(":")[2].isdigit() else 0
+            await self.ctx.bot.answer_callback(cb_id)
+            await self.show_trigger_words_menu(chat_id, msg_id, page=page)
+        elif data == "trg:add":
+            self.ctx.states[user_id] = "trg_add"
+            await self.ctx.bot.answer_callback(cb_id)
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="Add Trigger Words",
+                title_html=f"{e.render_html('add')} {to_sans_bold('Add Trigger Words')}",
+                body="Ek-ek karke word ya phrase bhejein (jaise: hi, hello, gm, kaise ho). Jitne chahe utne add kar sakte ho!",
+                quote="Capital ya small farak nahi padta — 'hi' add karoge to 'hi', 'HI', 'Hi!' sab pe bot direct reply karega.",
+                rows=[
+                    [icon_btn("Done / View List", "trg:menu", "target", e, style="success")],
+                    [icon_btn("Dashboard", "dash:home", "home", e, style="primary")],
+                ],
+                replace_msg_id=msg_id,
+            )
+        elif data.startswith("trg:del:"):
+            parts = data.split(":")
+            word_id = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
+            page = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 0
+            if word_id:
+                await self.ctx.db.delete_trigger_word(word_id)
+            await self.ctx.bot.answer_callback(cb_id, "Trigger word removed!")
+            await self.show_trigger_words_menu(chat_id, msg_id, page=page)
+        elif data == "trg:clear":
+            await self.ctx.db.clear_trigger_words()
+            await self.ctx.bot.answer_callback(cb_id, "All trigger words cleared!", show_alert=True)
+            await self.show_trigger_words_menu(chat_id, msg_id, page=0)
         elif data == "vid:menu":
             self.ctx.clear_state(user_id)
             await self.ctx.bot.answer_callback(cb_id)

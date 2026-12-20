@@ -92,6 +92,39 @@ def name_called_in_text(text: str, self_name: str, self_username: str = "") -> b
     return False
 
 
+def normalize_trigger_word(raw: str) -> str:
+    """Collapse internal whitespace and lowercase a trigger word/phrase."""
+    return " ".join((raw or "").split()).strip().lower()
+
+
+def _trigger_matches_text(text: str, normalized_trigger: str) -> bool:
+    if not text or not normalized_trigger:
+        return False
+    parts = [re.escape(tok) for tok in normalized_trigger.split()]
+    body = r"\s+".join(parts)
+    # Apply Unicode-safe word boundaries only on sides that start/end with word chars
+    left = r"(?<!\w)" if normalized_trigger[0].isalnum() or normalized_trigger[0] == "_" else ""
+    right = r"(?!\w)" if normalized_trigger[-1].isalnum() or normalized_trigger[-1] == "_" else ""
+    pattern = f"{left}{body}{right}"
+    return bool(re.search(pattern, text, flags=re.IGNORECASE | re.UNICODE))
+
+
+def find_matching_trigger_word(text: str, trigger_words: List[str]) -> Optional[str]:
+    """Return the matched trigger word/phrase (case-insensitive whole-word/phrase match), preferring longer phrases."""
+    msg = (text or "").strip()
+    if not msg or not trigger_words:
+        return None
+    normalized_list = sorted(
+        {norm for w in trigger_words if (norm := normalize_trigger_word(w))},
+        key=len,
+        reverse=True,
+    )
+    for trig in normalized_list:
+        if _trigger_matches_text(msg, trig):
+            return trig
+    return None
+
+
 _INTRO_NAME_PATTERNS = (
     re.compile(r"\b(?:mera\s+(?:naam|name)|my\s+name\s+is|name\s+is)\s+([A-Za-z][A-Za-z ]{1,24})", re.IGNORECASE),
     re.compile(r"\b(?:call\s+me|mujhe\s+|log\s+mujhe\s+)([A-Za-z][A-Za-z]{1,18})\s+(?:bulao|bulana|bula|kehna|kaho|bolna)\b", re.IGNORECASE),
@@ -157,6 +190,7 @@ def build_system_prompt(
     account_username: str = "",
     latest_sender_name: str = "",
     participant_names: Optional[List[str]] = None,
+    trigger_word: str = "",
 ) -> str:
     """Build a persona-first system prompt with full self/sender name awareness.
 
@@ -188,11 +222,15 @@ def build_system_prompt(
     identity_block = "\n".join(id_lines)
 
     group_line = f"Group: {group_title}\n" if group_title else ""
-    mode_note = (
-        "Someone directly replied to, called, or mentioned you—answer specifically what they just said."
-        if mode == "reply_only"
-        else "Jump into the ongoing chat only if it fits naturally; otherwise output exactly [SKIP]."
-    )
+    if trigger_word:
+        mode_note = (
+            f"Someone in the group sent trigger word '{trigger_word}'—reply directly and naturally "
+            "right now to start the conversation! Never output [SKIP]."
+        )
+    elif mode == "reply_only":
+        mode_note = "Someone directly replied to, called, or mentioned you—answer specifically what they just said."
+    else:
+        mode_note = "Jump into the ongoing chat only if it fits naturally; otherwise output exactly [SKIP]."
     honesty_line = (
         "- The user may be asking about your identity—answer honestly in character "
         "(never lie; confirm you're an AI-controlled account as noted in bio).\n"
@@ -250,6 +288,7 @@ def build_chat_messages(
     max_history: int = 16,
     my_tg_id: int = 0,
     account_username: str = "",
+    trigger_word: str = "",
 ) -> List[Dict[str, str]]:
     """Convert rolling group history into native multi-turn OpenAI chat messages with sender names."""
     recent = history[-max_history:]
@@ -277,6 +316,7 @@ def build_chat_messages(
         account_username=account_username,
         latest_sender_name=latest_sender_name,
         participant_names=participant_names,
+        trigger_word=trigger_word,
     )
     messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
 

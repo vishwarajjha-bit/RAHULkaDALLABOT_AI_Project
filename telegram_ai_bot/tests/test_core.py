@@ -216,6 +216,33 @@ class TestPromptsAndBotAPI(unittest.TestCase):
         self.assertIsNone(extract_self_introduced_name("my name is not Rahul"))
         self.assertIsNone(extract_self_introduced_name("main busy hoon"))
 
+    def test_trigger_words_matching_and_prompt(self) -> None:
+        from services.prompts import find_matching_trigger_word, normalize_trigger_word
+
+        self.assertEqual(normalize_trigger_word("  Good   Morning  "), "good morning")
+        triggers = ["hi", "hello", "Good Morning", "👋"]
+        self.assertEqual(find_matching_trigger_word("hi", triggers), "hi")
+        self.assertEqual(find_matching_trigger_word("HI", triggers), "hi")
+        self.assertEqual(find_matching_trigger_word("Hi bhai!", triggers), "hi")
+        self.assertEqual(find_matching_trigger_word("oyee GOOD morning sabko", triggers), "good morning")
+        self.assertEqual(find_matching_trigger_word("👋", triggers), "👋")
+        # Must NOT false-match substrings inside other words
+        self.assertIsNone(find_matching_trigger_word("this is high quality", triggers))
+        self.assertIsNone(find_matching_trigger_word("chai chahiye", triggers))
+        self.assertIsNone(find_matching_trigger_word("", triggers))
+        self.assertIsNone(find_matching_trigger_word("hi", []))
+
+        msgs = build_chat_messages(
+            "Jasmine",
+            "Friendly.",
+            [ContextMessage(1, 10, "Aman", "HI")],
+            mode="reply_only",
+            my_tg_id=99,
+            trigger_word="hi",
+        )
+        self.assertIn("trigger word 'hi'", msgs[0]["content"])
+        self.assertIn("Never output [SKIP]", msgs[0]["content"])
+
     def test_clean_short_reply_and_parse_lines(self) -> None:
         self.assertEqual(clean_short_reply('"Rahul: Arre mast idea hai yaar!"'), "Arre mast idea hai yaar!")
         self.assertEqual(clean_short_reply("[SKIP]"), "[SKIP]")
@@ -231,6 +258,8 @@ class TestPromptsAndBotAPI(unittest.TestCase):
         from handlers.keyboards import dashboard_button_groups
 
         action_rows, control_rows = dashboard_button_groups(global_paused=False, anim_on=True)
+        all_cbs = [b.get("callback_data") for row in (action_rows + control_rows) for b in row]
+        self.assertIn("trg:menu", all_cbs)
         blocks = build_rich_dashboard(
             "AI Controller",
             "Hello world",

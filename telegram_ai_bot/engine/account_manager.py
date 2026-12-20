@@ -30,6 +30,7 @@ from services.backup_service import BackupService
 from services.prompts import (
     clean_display_name,
     extract_self_introduced_name,
+    find_matching_trigger_word,
     name_called_in_text,
 )
 
@@ -82,6 +83,7 @@ class AccountManager:
         self.loop_guard = LoopGuard(max_consecutive_bot_replies=settings.default_max_bot_exchanges)
         self.cooldowns = CooldownTracker()
         self.debouncer = MessageDebouncer(delay_seconds=settings.default_debounce_seconds)
+        self._pending_triggers: Dict[Tuple[int, int], str] = {}
 
     # --- Startup & Shutdown ---
     async def start_all(self) -> int:
@@ -412,15 +414,17 @@ class AccountManager:
             logger.info("Skip group msg (acc #%s, grp %s): loop_guard blocked", account_id, group_id)
             return
 
-        # Determine if this message directly targets this account (reply, @mention, or calling its name)
+        # Determine if this message directly targets this account (reply, @mention, name call, or saved trigger word)
         is_mentioned = bool(getattr(event, "mentioned", False))
         is_name_called = name_called_in_text(text, self_clean_name, str(acc.get("username", "")))
-        is_targeted = is_reply_to_me or is_mentioned or is_name_called
+        trigger_rows = await self.db.list_trigger_words()
+        matched_trigger = find_matching_trigger_word(text, [str(r["word"]) for r in trigger_rows]) or ""
+        is_targeted = is_reply_to_me or is_mentioned or is_name_called or bool(matched_trigger)
 
         if ai_mode == "reply_only":
             if not is_targeted:
                 logger.info(
-                    "Skip group msg (acc #%s, grp %s): reply_only mode (is_reply_to_me=%s, is_mentioned=%s, name_called=%s, reply_to=%s)",
+                    "Skip group msg (acc #%s, grp %s): reply_only mode (is_reply_to_me=%s, is_mentioned=%s, name_called=%s, trigger=None, reply_to=%s)",
                     account_id,
                     group_id,
                     is_reply_to_me,
@@ -447,8 +451,11 @@ class AccountManager:
             )
             return
 
+        if matched_trigger:
+            self._pending_triggers[(account_id, group_id)] = matched_trigger
+
         logger.info(
-            "Queued AI reply (acc #%s, grp %s, from=%s, mode=%s, reply=%s, mention=%s, name=%s): %r",
+            "Queued AI reply (acc #%s, grp %s, from=%s, mode=%s, reply=%s, mention=%s, name=%s, trigger=%r): %r",
             account_id,
             group_id,
             sender_name,
@@ -456,11 +463,12 @@ class AccountManager:
             is_reply_to_me,
             is_mentioned,
             is_name_called,
+            matched_trigger or None,
             text[:80],
         )
 
         # Remember if ANY message in this burst directly targeted us
-        target_flag = is_targeted
+        target_flag = is_targeted or bool(self._pending_triggers.get((account_id, group_id)))
         self.debouncer.schedule(
             account_id,
             group_id,
@@ -487,10 +495,12 @@ class AccountManager:
             logger.warning("Flush aborted (acc #%s, grp %s): APINEX_API_KEY not configured", account_id, group_id)
             return
         last_msg = batch[-1]
+        matched_trigger = self._pending_triggers.pop((account_id, group_id), "")
         ai_mode = str(gc.get("ai_mode", "reply_only"))
+        effective_mode = "reply_only" if matched_trigger else ai_mode
         history = (
             self.context_buffer.get_thread(account_id, group_id, last_msg.msg_id)
-            if ai_mode == "reply_only"
+            if effective_mode == "reply_only"
             else self.context_buffer.get(account_id, group_id, limit=18)
         )
         my_tg_id = self.account_tg_ids.get(account_id, 0)
@@ -506,9 +516,10 @@ class AccountManager:
                     history=history,
                     group_title=str(gc.get("group_title", "")),
                     emoji_level=str(acc.get("emoji_level", "medium")),
-                    mode=ai_mode,
+                    mode=effective_mode,
                     my_tg_id=my_tg_id,
                     account_username=str(acc.get("username", "")),
+                    trigger_word=matched_trigger,
                 )
                 if not reply_text or reply_text == "[SKIP]":
                     logger.info("AI returned empty/[SKIP] (acc #%s, grp %s)", account_id, group_id)
@@ -522,7 +533,7 @@ class AccountManager:
                 sent = await client.send_message(
                     group_id,
                     reply_text,
-                    reply_to=last_msg.msg_id if (is_reply_to_me or ai_mode == "reply_only") else None,
+                    reply_to=last_msg.msg_id if (is_reply_to_me or bool(matched_trigger) or ai_mode == "reply_only") else None,
                 )
 
             total_ms = int((time.monotonic() - started_at) * 1000)

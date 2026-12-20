@@ -63,8 +63,8 @@ def dashboard_button_groups(
     ]
     control_rows: List[ButtonRow] = [
         [
+            icon_btn("Trigger Words", "trg:menu", "target", emojis, style="success"),
             icon_btn("Global DM Reply", "set:global_dm", "dm", emojis, style="primary"),
-            icon_btn(anim_label, "set:toggle_anim", "anim", emojis, style="primary"),
         ],
         [
             icon_btn("Emojis & Stickers", "emo:menu", "spark", emojis, style="success"),
@@ -75,7 +75,10 @@ def dashboard_button_groups(
             pause_btn,
         ],
         [
+            icon_btn(anim_label, "set:toggle_anim", "anim", emojis, style="primary"),
             icon_btn("Dashboard Video", "vid:menu", "media", emojis, style="primary"),
+        ],
+        [
             icon_btn("Refresh Dashboard", "dash:home", "refresh", emojis, style="primary"),
         ],
     ]

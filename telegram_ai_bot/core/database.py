@@ -101,6 +101,12 @@ CREATE TABLE IF NOT EXISTS known_users (
     updated_at REAL NOT NULL,
     PRIMARY KEY(chat_id, user_id)
 );
+
+CREATE TABLE IF NOT EXISTS trigger_words (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    word TEXT UNIQUE NOT NULL,
+    created_at REAL NOT NULL
+);
 """
 
 
@@ -188,6 +194,40 @@ class Database:
         ) as cur:
             rows = await cur.fetchall()
             return {int(r["user_id"]): dict(r) for r in rows}
+
+    # --- Trigger Words (global case-insensitive group auto-reply starters) ---
+    async def list_trigger_words(self) -> List[Dict[str, Any]]:
+        async with self.conn.execute(
+            "SELECT id, word, created_at FROM trigger_words ORDER BY id ASC"
+        ) as cur:
+            rows = await cur.fetchall()
+            return [dict(r) for r in rows]
+
+    async def add_trigger_word(self, word: str) -> tuple[bool, Optional[int], str]:
+        normalized = " ".join((word or "").split()).strip().lower()
+        if not normalized:
+            return (False, None, "")
+        async with self.conn.execute(
+            "SELECT id FROM trigger_words WHERE word = ?", (normalized,)
+        ) as cur:
+            existing = await cur.fetchone()
+        if existing:
+            return (False, int(existing["id"]), normalized)
+        now = time.time()
+        cur = await self.conn.execute(
+            "INSERT INTO trigger_words(word, created_at) VALUES(?, ?)",
+            (normalized, now),
+        )
+        await self.conn.commit()
+        return (True, int(cur.lastrowid) if cur.lastrowid else None, normalized)
+
+    async def delete_trigger_word(self, word_id: int) -> None:
+        await self.conn.execute("DELETE FROM trigger_words WHERE id = ?", (int(word_id),))
+        await self.conn.commit()
+
+    async def clear_trigger_words(self) -> None:
+        await self.conn.execute("DELETE FROM trigger_words")
+        await self.conn.commit()
 
     # --- Settings ---
     async def get_setting(self, key: str, default: Optional[str] = None) -> Optional[str]:
@@ -453,10 +493,11 @@ class Database:
             "accounts": accounts,
             "group_configs": await self.list_group_configs(),
             "schedules": await self.list_pending_schedules(),
+            "trigger_words": [w["word"] for w in await self.list_trigger_words()],
         }
 
     async def import_snapshot(self, snapshot: Dict[str, Any]) -> Dict[str, int]:
-        counts = {"settings": 0, "sub_admins": 0, "accounts": 0, "group_configs": 0}
+        counts = {"settings": 0, "sub_admins": 0, "accounts": 0, "group_configs": 0, "trigger_words": 0}
         for k, v in (snapshot.get("settings") or {}).items():
             await self.set_setting(str(k), str(v))
             counts["settings"] += 1
@@ -510,5 +551,10 @@ class Database:
                 enabled=int(gc.get("enabled", 1)),
             )
             counts["group_configs"] += 1
+
+        for tw in (snapshot.get("trigger_words") or []):
+            added, _wid, _norm = await self.add_trigger_word(str(tw))
+            if added:
+                counts["trigger_words"] += 1
 
         return counts
