@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import tempfile
@@ -69,39 +70,62 @@ class Router:
         kb = main_dashboard_kb(self.ctx.accounts.global_paused, anim_on, emojis=e)
         return blocks, kb
 
+    async def _play_intro_emoji(self, chat_id: int) -> None:
+        e = self.ctx.emojis
+        if not e.intro_enabled:
+            return
+        sent_msg = None
+        try:
+            if e.intro_sticker_id:
+                sent_msg = await self.ctx.bot.send_sticker(chat_id, e.intro_sticker_id)
+            elif e.intro_emoji_html:
+                sent_msg = await self.ctx.bot.send_message(chat_id, e.intro_emoji_html, parse_mode="HTML")
+        except Exception:
+            sent_msg = None
+        if sent_msg and sent_msg.get("message_id"):
+            await asyncio.sleep(1.8)
+            await self.ctx.bot.delete_message(chat_id, int(sent_msg["message_id"]))
+
     async def show_dashboard(self, chat_id: int, animate: bool = False) -> None:
-        if animate and self.ctx.emojis.welcome_sticker_id:
-            await self.ctx.bot.send_sticker(chat_id, self.ctx.emojis.welcome_sticker_id)
+        if animate:
+            if self.ctx.emojis.welcome_sticker_id:
+                await self.ctx.bot.send_sticker(chat_id, self.ctx.emojis.welcome_sticker_id)
+            else:
+                await self._play_intro_emoji(chat_id)
         blocks, kb = await self._build_dashboard()
         await self.ctx.bot.send_reveal_dashboard(chat_id, blocks, kb, animate=animate)
 
     async def show_emoji_menu(self, chat_id: int, msg_id: int | None = None) -> None:
         e = self.ctx.emojis
         s = e.summary()
+        intro_state = "ON" if e.intro_enabled else "OFF"
         txt = (
             f"<b>{e.render_html('spark')} Premium Emojis &amp; Stickers Manager {e.render_html('gem')}</b>\n\n"
-            f"• Imported Real Custom Emojis: <b>{s['pool_size']}</b>\n"
+            f"• Loaded Real Custom Emojis: <b>{s['pool_size']}</b>\n"
             f"• Decorated UI Slots: <b>{s['bound_slots']} / {s['total_slots']}</b>\n"
+            f"• /start Intro Emoji: <b>{intro_state}</b> ({e.intro_emoji_html or ('Sticker' if e.intro_sticker_id else 'Not set')})\n"
             f"• Welcome Sticker: <b>{'Set ✅' if s['welcome_sticker'] else 'Not set'}</b>\n"
             f"• Tag-Done Sticker: <b>{'Set ✅' if s['done_sticker'] else 'Not set'}</b>\n\n"
-            "<i>Tip: Real custom emojis render karne ke liye Telegram Bot owner ke paas Premium/Fragment username hona chahiye; "
-            "warna bot automatically vibrant standard emojis pe fallback kar deta hai!</i>"
+            "<i>Tip: 28 curated Premium emojis pehle se loaded hain! Kisi bhi slot ko customize karne ke liye 'Edit All Emojis' dabayein.</i>"
         )
         kb = [
             [
-                icon_btn("Import Emoji Pack", "emo:import_pack", "add", e, style="success"),
-                icon_btn("Smart Match Msg", "emo:import_msg", "emoji", e, style="primary"),
+                icon_btn("Edit All Emojis", "emo:edit:0", "emoji", e, style="success"),
+                icon_btn("Intro Emoji", "emo:intro", "rocket", e, style="primary"),
             ],
             [
-                icon_btn("Bind Exact Slot", "emo:slots", "pin", e, style="success"),
-                icon_btn("Re-Match Smart", "emo:autofill", "spark", e, style="primary"),
+                icon_btn("Import Emoji Pack", "emo:import_pack", "add", e, style="success"),
+                icon_btn("Smart Match Msg", "emo:import_msg", "spark", e, style="primary"),
             ],
             [
                 icon_btn("Welcome Sticker", "emo:set_welcome", "fire", e, style="primary"),
-                icon_btn("Tag-Done Sticker", "emo:set_done", "rocket", e, style="primary"),
+                icon_btn("Tag-Done Sticker", "emo:set_done", "bell", e, style="primary"),
             ],
             [
+                icon_btn("Reset Defaults", "emo:reset_defaults", "refresh", e, style="primary"),
                 icon_btn("Clear All", "emo:clear", "trash", e, style="danger"),
+            ],
+            [
                 btn("🏠 Dashboard", "dash:home", style="primary"),
             ],
         ]
@@ -110,26 +134,56 @@ class Router:
         else:
             await self.ctx.bot.send_message(chat_id, txt, buttons=kb)
 
-    async def show_emoji_slots(self, chat_id: int, msg_id: int) -> None:
+    async def show_emoji_slots(self, chat_id: int, msg_id: int, page: int = 0) -> None:
         e = self.ctx.emojis
+        per_page = 10
         items = list(SLOT_LABELS.items())
+        total_pages = max(1, (len(items) + per_page - 1) // per_page)
+        page = max(0, min(page, total_pages - 1))
+        chunk = items[page * per_page : (page + 1) * per_page]
+
         kb: List[List[Dict[str, Any]]] = []
-        row: List[Dict[str, Any]] = []
-        for slot, label in items:
-            prefix = "💎 " if e.get_id(slot) else f"{e.get_unicode(slot)} "
-            row.append(btn(f"{prefix}{label}", f"emo:bind:{slot}", style="success" if e.get_id(slot) else "primary"))
-            if len(row) == 2:
-                kb.append(row)
-                row = []
-        if row:
-            kb.append(row)
-        kb.append([btn("🔙 Emojis Menu", "emo:menu", style="primary")])
+        for slot, label in chunk:
+            badge = "💎" if e.get_id(slot) else e.get_unicode(slot)
+            kb.append([btn(f"{badge} {slot.upper()} — {label}", f"emo:bind:{slot}:{page}", style="success" if e.get_id(slot) else "primary")])
+
+        nav_row: List[Dict[str, Any]] = []
+        if page > 0:
+            nav_row.append(btn("⬅️ Prev", f"emo:edit:{page - 1}", style="primary"))
+        if page < total_pages - 1:
+            nav_row.append(btn("Next ➡️", f"emo:edit:{page + 1}", style="primary"))
+        if nav_row:
+            kb.append(nav_row)
+
+        kb.append([
+            btn("♻️ Reset Defaults", "emo:reset_defaults", style="danger"),
+            btn("🔙 Emojis Menu", "emo:menu", style="primary"),
+        ])
         await self.ctx.bot.edit_message(
             chat_id,
             msg_id,
-            "<b>Bind Exact Custom Emoji per Button/Section</b>\n\n"
-            "Kisi bhi button/slot pe click karke apna exact Premium custom emoji set karein. "
-            "(💎 = Custom emoji bound; baaki slots apna clean default emoji rakhte hain — zero random emojis!)",
+            f"<b>Edit Bot Emojis (Page {page + 1}/{total_pages})</b>\n"
+            f"Total Editable Locations: <b>{len(items)}</b>\n\n"
+            "Kisi bhi slot pe tap karke apna <b>Premium Custom Emoji</b>, <b>Custom Emoji Sticker</b>, ya <b>normal emoji</b> bhejein!\n"
+            "(💎 = Premium custom emoji active)",
+            buttons=kb,
+        )
+
+    async def show_intro_emoji_menu(self, chat_id: int, msg_id: int) -> None:
+        e = self.ctx.emojis
+        cur_disp = "(Sticker Set)" if e.intro_sticker_id else (e.intro_emoji_html or "Not set")
+        status_lbl = "Intro Emoji: ON" if e.intro_enabled else "Intro Emoji: OFF"
+        kb = [
+            [btn(status_lbl, "emo:intro_toggle", style="success" if e.intro_enabled else "danger")],
+            [btn("🔙 Emojis Menu", "emo:menu", style="primary")],
+        ]
+        await self.ctx.bot.edit_message(
+            chat_id,
+            msg_id,
+            f"<b>{e.render_html('rocket')} /start Intro Emoji Editor</b>\n\n"
+            f"• Current: {cur_disp}\n"
+            "• Effect: <code>/start</code> karne par pehle yeh single emoji/sticker dikhega, ~2s baad delete hoga, phir dashboard animate hoke khulega!\n\n"
+            "Naya <b>Single Emoji</b>, <b>Telegram Premium Custom Emoji</b>, ya <b>Sticker</b> abhi bhejein:",
             buttons=kb,
         )
 
@@ -254,27 +308,62 @@ class Router:
                 buttons=[[btn("📌 Bind Exact Slot", "emo:slots", style="success"), btn("✨ Emojis Menu", "emo:menu")]],
             )
         elif state.startswith("emo_bind:"):
-            slot = state.split(":", 1)[1]
+            parts = state.split(":")
+            slot = parts[1]
+            page_s = parts[2] if len(parts) > 2 else "0"
             if text.upper() == "CLEAR":
                 self.ctx.emojis.clear_slot(slot)
                 await self.ctx.emojis.save()
                 self.ctx.clear_state(user_id)
                 await self.ctx.bot.send_message(
-                    chat_id, f"✅ Slot <b>{html.escape(SLOT_LABELS.get(slot, slot))}</b> default pe reset ho gaya.", buttons=[[btn("📌 Slots", "emo:slots", style="primary")]]
+                    chat_id,
+                    f"✅ Slot <b>{html.escape(SLOT_LABELS.get(slot, slot))}</b> default pe reset ho gaya.",
+                    buttons=[[btn("🔙 Emoji List", f"emo:edit:{page_s}", style="primary")]],
                 )
                 return
             pairs = extract_custom_emojis_from_message(message)
-            if not pairs:
-                await self.ctx.bot.send_message(chat_id, "⚠️ Ek Telegram Premium custom emoji bhejein (ya <code>CLEAR</code> likhein).")
+            if pairs:
+                fb, eid = pairs[0]
+                self.ctx.emojis.set_slot(slot, eid, base_emoji=fb)
+            elif text:
+                self.ctx.emojis.set_slot_unicode(slot, text)
+            else:
+                await self.ctx.bot.send_message(
+                    chat_id,
+                    "⚠️ Ek Telegram Premium custom emoji, custom-emoji sticker, ya normal emoji bhejein (ya <code>CLEAR</code> likhein).",
+                )
                 return
-            fb, eid = pairs[0]
-            self.ctx.emojis.set_slot(slot, eid, base_emoji=fb)
+            await self.ctx.emojis.save()
+            self.ctx.clear_state(user_id)
+            rendered = self.ctx.emojis.render_html(slot)
+            await self.ctx.bot.send_message(
+                chat_id,
+                f"✅ Slot <b>{html.escape(SLOT_LABELS.get(slot, slot))}</b> updated to {rendered}!",
+                buttons=[[btn("🔙 Emoji List", f"emo:edit:{page_s}", style="success"), btn("🏠 Dashboard", "dash:home")]],
+            )
+        elif state == "emo_set_intro":
+            pairs = extract_custom_emojis_from_message(message)
+            stk = message.get("sticker")
+            if pairs:
+                fb, eid = pairs[0]
+                self.ctx.emojis.intro_emoji_html = f'<tg-emoji emoji-id="{html.escape(eid)}">{html.escape(fb)}</tg-emoji>'
+                self.ctx.emojis.intro_sticker_id = ""
+            elif stk and stk.get("file_id"):
+                self.ctx.emojis.intro_sticker_id = str(stk["file_id"])
+                self.ctx.emojis.intro_emoji_html = ""
+            elif text:
+                self.ctx.emojis.intro_emoji_html = html.escape(text[:16])
+                self.ctx.emojis.intro_sticker_id = ""
+            else:
+                await self.ctx.bot.send_message(chat_id, "⚠️ Valid emoji, Premium custom emoji, ya sticker bhejein!")
+                return
+            self.ctx.emojis.intro_enabled = True
             await self.ctx.emojis.save()
             self.ctx.clear_state(user_id)
             await self.ctx.bot.send_message(
                 chat_id,
-                f"✅ Slot <b>{html.escape(SLOT_LABELS.get(slot, slot))}</b> ab exactly us custom emoji se bind ho gaya!",
-                buttons=[[btn("📌 More Slots", "emo:slots", style="success"), btn("🏠 Dashboard", "dash:home")]],
+                "✅ <b>/start Intro Emoji</b> saved &amp; enabled!",
+                buttons=[[btn("✨ Emojis Menu", "emo:menu", style="success"), btn("🏠 Dashboard", "dash:home")]],
             )
         elif state in {"emo_set_welcome", "emo_set_done"}:
             stk = message.get("sticker")
@@ -447,23 +536,47 @@ class Router:
             )
         elif data == "emo:slots":
             await self.ctx.bot.answer_callback(cb_id)
-            await self.show_emoji_slots(chat_id, msg_id)
-        elif data.startswith("emo:bind:"):
-            slot = data.split(":", 2)[2]
-            self.ctx.states[user_id] = f"emo_bind:{slot}"
+            await self.show_emoji_slots(chat_id, msg_id, page=0)
+        elif data.startswith("emo:edit:"):
+            page = int(data.split(":")[2]) if data.split(":")[2].isdigit() else 0
             await self.ctx.bot.answer_callback(cb_id)
+            await self.show_emoji_slots(chat_id, msg_id, page=page)
+        elif data.startswith("emo:bind:"):
+            parts = data.split(":")
+            slot = parts[2]
+            page_s = parts[3] if len(parts) > 3 else "0"
+            self.ctx.states[user_id] = f"emo_bind:{slot}:{page_s}"
+            await self.ctx.bot.answer_callback(cb_id)
+            cur = self.ctx.emojis.render_html(slot)
             await self.ctx.bot.edit_message(
                 chat_id,
                 msg_id,
-                f"<b>Bind Slot: {html.escape(SLOT_LABELS.get(slot, slot))}</b>\n\n"
-                "Ab sirf <b>ek</b> exact Telegram Premium custom emoji bhejein jo is button/section pe lagna chahiye.\n"
-                "<i>(Default Unicode pe wapas jaane ke liye <code>CLEAR</code> bhejein.)</i>",
-                buttons=back_home_kb("emo:slots"),
+                f"<b>Edit Emoji: {html.escape(slot.upper())}</b>\n"
+                f"📍 {html.escape(SLOT_LABELS.get(slot, slot))}\n"
+                f"🔹 Current: {cur}\n\n"
+                "Naya <b>Premium Custom Emoji</b>, <b>Custom Emoji Sticker</b>, ya <b>normal emoji</b> bhejein!\n"
+                "<i>(Default Unicode pe wapas jaane ke liye <code>CLEAR</code> likhein.)</i>",
+                buttons=back_home_kb(f"emo:edit:{page_s}"),
             )
+        elif data == "emo:intro":
+            self.ctx.states[user_id] = "emo_set_intro"
+            await self.ctx.bot.answer_callback(cb_id)
+            await self.show_intro_emoji_menu(chat_id, msg_id)
+        elif data == "emo:intro_toggle":
+            self.ctx.emojis.intro_enabled = not self.ctx.emojis.intro_enabled
+            await self.ctx.emojis.save()
+            await self.ctx.bot.answer_callback(
+                cb_id, f"Intro Emoji: {'ON' if self.ctx.emojis.intro_enabled else 'OFF'}", show_alert=True
+            )
+            await self.show_intro_emoji_menu(chat_id, msg_id)
         elif data == "emo:autofill":
             bound = self.ctx.emojis.match_pool_semantically()
             await self.ctx.emojis.save()
             await self.ctx.bot.answer_callback(cb_id, f"Semantically matched {bound} slots (no random emojis)!", show_alert=True)
+            await self.show_emoji_menu(chat_id, msg_id)
+        elif data == "emo:reset_defaults":
+            await self.ctx.emojis.reset_to_defaults()
+            await self.ctx.bot.answer_callback(cb_id, "Restored 28 curated Premium emojis!", show_alert=True)
             await self.show_emoji_menu(chat_id, msg_id)
         elif data == "emo:set_welcome":
             self.ctx.states[user_id] = "emo_set_welcome"

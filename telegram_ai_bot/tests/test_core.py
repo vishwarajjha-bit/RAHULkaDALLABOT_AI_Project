@@ -201,7 +201,7 @@ class TestEmojiRegistry(unittest.TestCase):
         pairs = extract_custom_emojis_from_message(msg)
         self.assertEqual(pairs, [("🔥", "5368324170671202286")])
 
-        reg = EmojiRegistry()
+        reg = EmojiRegistry(use_preloaded=False)
         stats = reg.add_pairs(pairs)
         self.assertEqual(stats["added"], 1)
         self.assertEqual(reg.get_id("fire"), "5368324170671202286")
@@ -224,6 +224,36 @@ class TestEmojiRegistry(unittest.TestCase):
         pause_btn = icon_btn("Pause", "dash:pause_all", "pause", reg, style="danger")
         self.assertNotIn("icon_custom_emoji_id", pause_btn)
         self.assertTrue(pause_btn["text"].startswith("⏸"))
+
+    def test_preloaded_registry_and_overrides(self) -> None:
+        from services.emoji_pack import (
+            BROKEN_SLOT_IDS,
+            PRELOADED_CUSTOM_EMOJIS,
+            EmojiRegistry,
+            extract_custom_emojis_from_message,
+        )
+
+        reg = EmojiRegistry(use_preloaded=True)
+        self.assertEqual(len(reg.slot_ids), len(PRELOADED_CUSTOM_EMOJIS))
+        self.assertGreaterEqual(len(reg.slot_ids), 25)
+        self.assertEqual(reg.get_id("crown"), "5357315181649076022")
+        self.assertEqual(reg.get_id("rocket"), "5445284980978621387")
+        # Known broken BOLT ID must never be bound to bolt
+        self.assertIsNone(reg.get_id("bolt"))
+        self.assertFalse(reg.set_slot("bolt", BROKEN_SLOT_IDS["bolt"], base_emoji="⚡"))
+
+        # Custom-emoji sticker extraction works directly
+        stk_msg = {"sticker": {"custom_emoji_id": "5424972470023104089", "emoji": "🔥"}}
+        self.assertEqual(extract_custom_emojis_from_message(stk_msg), [("🔥", "5424972470023104089")])
+
+        # Plain Unicode override clears custom ID for that exact slot
+        self.assertTrue(reg.set_slot_unicode("crown", "🎯"))
+        self.assertIsNone(reg.get_id("crown"))
+        self.assertEqual(reg.render_html("crown"), "🎯")
+
+        # Intro emoji defaults ready out of the box
+        self.assertTrue(reg.intro_enabled)
+        self.assertIn("5445284980978621387", reg.intro_emoji_html)
 
 
 if __name__ == "__main__":
