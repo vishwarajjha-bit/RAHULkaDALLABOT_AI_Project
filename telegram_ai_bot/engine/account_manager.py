@@ -235,25 +235,33 @@ class AccountManager:
     # --- Group Event Handling & DM Auto-Reply ---
     async def _handle_incoming_message(self, account_id: int, client: Any, event: Any) -> None:
         if self.global_paused:
+            logger.info("Skip msg (acc #%s): global_paused is ON", account_id)
             return
         acc = await self.db.get_account(account_id)
         if not acc or not acc.get("is_active"):
+            logger.info("Skip msg (acc #%s): account inactive/missing", account_id)
             return
 
-        sender_id = int(getattr(event, "sender_id", 0) or 0)
-        if sender_id == 0 or sender_id in SYSTEM_USER_IDS:
-            return
         my_tg_id = self.account_tg_ids.get(account_id, 0)
-        if sender_id == my_tg_id:
+        raw_sender_id = getattr(event, "sender_id", None)
+        sender_id = int(raw_sender_id or 0)
+        if sender_id in SYSTEM_USER_IDS:
+            return
+        if sender_id and sender_id == my_tg_id:
             return
 
-        try:
-            sender = await event.get_sender()
-            if getattr(sender, "bot", False) or getattr(sender, "deleted", False):
-                return
-            sender_name = getattr(sender, "first_name", None) or "Member"
-        except Exception:
-            sender_name = "Member"
+        sender_name = "Member"
+        if sender_id != 0:
+            try:
+                sender = await event.get_sender()
+                if getattr(sender, "bot", False) or getattr(sender, "deleted", False):
+                    return
+                sender_name = getattr(sender, "first_name", None) or getattr(sender, "title", None) or "Member"
+            except Exception:
+                sender_name = "Member"
+        else:
+            # Allow anonymous group admins to trigger replies instead of dropping silently
+            sender_name = "Admin"
 
         if event.is_private:
             await self._handle_dm(account_id, acc, client, event, sender_id)
@@ -269,14 +277,20 @@ class AccountManager:
         group_id = int(event.chat_id)
         gc = await self.db.get_group_config(account_id, group_id)
         if not gc or not gc.get("enabled"):
+            logger.info(
+                "Skip group msg (acc #%s, grp %s): group not enabled in Manage Groups",
+                account_id,
+                group_id,
+            )
             return
 
         ai_mode = str(gc.get("ai_mode", "reply_only"))
         if ai_mode == "paused":
+            logger.info("Skip group msg (acc #%s, grp %s): ai_mode=paused", account_id, group_id)
             return
 
         reply_to_msg_id = event.reply_to_msg_id if getattr(event, "is_reply", False) else None
-        is_managed_sender = sender_id in self.managed_tg_ids
+        is_managed_sender = bool(sender_id and sender_id in self.managed_tg_ids)
         if not is_managed_sender:
             self.loop_guard.record_human_message(group_id)
 
@@ -292,6 +306,7 @@ class AccountManager:
 
         # Prevent infinite AI-to-AI reply loops
         if not self.loop_guard.can_managed_account_reply(group_id, is_managed_sender):
+            logger.info("Skip group msg (acc #%s, grp %s): loop_guard blocked", account_id, group_id)
             return
 
         # Determine if this message directly targets this account (reply or @mention)
@@ -300,13 +315,23 @@ class AccountManager:
         if reply_to_msg_id:
             try:
                 replied = await event.get_reply_message()
-                if replied and int(getattr(replied, "sender_id", 0) or 0) == my_tg_id:
-                    is_reply_to_me = True
-            except Exception:
-                pass
+                if replied:
+                    replied_sender = int(getattr(replied, "sender_id", 0) or 0)
+                    if bool(getattr(replied, "out", False)) or (my_tg_id and replied_sender == my_tg_id):
+                        is_reply_to_me = True
+            except Exception as exc:
+                logger.warning("get_reply_message failed (acc #%s, grp %s): %s", account_id, group_id, exc)
 
         if ai_mode == "reply_only":
             if not (is_reply_to_me or is_mentioned):
+                logger.info(
+                    "Skip group msg (acc #%s, grp %s): reply_only mode (is_reply_to_me=%s, is_mentioned=%s, reply_to=%s)",
+                    account_id,
+                    group_id,
+                    is_reply_to_me,
+                    is_mentioned,
+                    reply_to_msg_id,
+                )
                 return
         elif ai_mode == "active":
             prob = float(gc.get("reply_probability", 0.35))
@@ -314,15 +339,35 @@ class AccountManager:
                 return
 
         cooldown_sec = int(gc.get("cooldown_seconds", 20))
-        if not is_reply_to_me and not self.cooldowns.is_ready((account_id, group_id), cooldown_sec):
+        if not (is_reply_to_me or is_mentioned) and not self.cooldowns.is_ready((account_id, group_id), cooldown_sec):
+            logger.info("Skip group msg (acc #%s, grp %s): cooldown active", account_id, group_id)
             return
 
-        # Batch bursts when 3-4+ people chat quickly
+        if not self.ai_client.is_configured:
+            logger.warning(
+                "Cannot reply (acc #%s, grp %s): APINEX_API_KEY is missing or placeholder in .env!",
+                account_id,
+                group_id,
+            )
+            return
+
+        logger.info(
+            "Queued AI reply (acc #%s, grp %s, mode=%s, reply_to_me=%s, mentioned=%s): %r",
+            account_id,
+            group_id,
+            ai_mode,
+            is_reply_to_me,
+            is_mentioned,
+            text[:80],
+        )
+
+        # Remember if ANY message in this burst directly targeted us
+        target_flag = is_reply_to_me or is_mentioned
         self.debouncer.schedule(
             account_id,
             group_id,
             ctx_msg,
-            lambda key, batch: self._flush_group_reply(key[0], key[1], batch, client, gc, acc, is_reply_to_me),
+            lambda key, batch, tf=target_flag: self._flush_group_reply(key[0], key[1], batch, client, gc, acc, tf),
         )
 
     async def _flush_group_reply(
@@ -337,7 +382,11 @@ class AccountManager:
     ) -> None:
         from telethon.errors import FloodWaitError
 
-        if self.global_paused or not self.ai_client.is_configured:
+        if self.global_paused:
+            logger.info("Flush aborted (acc #%s, grp %s): global_paused", account_id, group_id)
+            return
+        if not self.ai_client.is_configured:
+            logger.warning("Flush aborted (acc #%s, grp %s): APINEX_API_KEY not configured", account_id, group_id)
             return
         last_msg = batch[-1]
         ai_mode = str(gc.get("ai_mode", "reply_only"))
@@ -356,6 +405,7 @@ class AccountManager:
                 mode=ai_mode,
             )
             if not reply_text or reply_text == "[SKIP]":
+                logger.info("AI returned empty/[SKIP] (acc #%s, grp %s)", account_id, group_id)
                 return
 
             delay = calculate_typing_delay(reply_text)
@@ -367,6 +417,7 @@ class AccountManager:
                     reply_to=last_msg.msg_id if (is_reply_to_me or ai_mode == "reply_only") else None,
                 )
 
+            logger.info("Sent AI reply (acc #%s, grp %s): %r", account_id, group_id, reply_text[:80])
             self.cooldowns.mark((account_id, group_id))
             self.loop_guard.record_managed_reply(group_id)
             self.context_buffer.add(
