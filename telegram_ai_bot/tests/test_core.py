@@ -21,11 +21,14 @@ from engine.tagger import (
 )
 from services.backup_service import format_readable_report
 from services.bot_api import (
+    BotAPI,
     auto_button_style,
     blocks_to_html,
     build_inline_button,
     build_rich_dashboard,
     chunk_reveal_frames,
+    to_sans_bold,
+    to_small_caps,
 )
 from services.prompts import (
     build_chat_messages,
@@ -132,10 +135,34 @@ class TestPromptsAndBotAPI(unittest.TestCase):
         self.assertIn("20 unique lines", msgs[0]["content"])
 
     def test_bot_api_rich_blocks_and_reveal(self) -> None:
-        blocks = build_rich_dashboard("AI Controller", "Hello world", [("Accounts", "2/2")], note="Bio set")
+        from handlers.keyboards import dashboard_button_groups
+
+        action_rows, control_rows = dashboard_button_groups(global_paused=False, anim_on=True)
+        blocks = build_rich_dashboard(
+            "AI Controller",
+            "Hello world",
+            [("Accounts", "2/2")],
+            note="Bio set",
+            action_rows=action_rows,
+            control_rows=control_rows,
+        )
+        # Verify embedded button blocks live directly INSIDE the rich message body
+        btn_blocks = [b for b in blocks if b.get("type") == "buttons"]
+        self.assertEqual(len(btn_blocks), 2)
+        plain_blocks, extracted = BotAPI._strip_embedded_buttons(blocks)
+        self.assertFalse(any(b.get("type") == "buttons" for b in plain_blocks))
+        self.assertEqual(len(extracted), len(action_rows) + len(control_rows))
+
+        # Verify premium fonts applied cleanly and button text uses small caps
+        self.assertIn(to_sans_bold("AI Controller"), blocks[0]["text"])
+        self.assertIn(to_small_caps("Add Account"), action_rows[0][0]["text"])
+
         rendered = blocks_to_html(blocks)
-        self.assertIn("<b>AI Controller</b>", rendered)
-        self.assertIn("Accounts | 2/2", rendered)
+        self.assertIn(to_sans_bold("AI Controller"), rendered)
+        self.assertIn(f"{to_small_caps('Accounts')} │ 2/2", rendered)
+        # Embedded buttons must NOT duplicate as text in HTML fallback
+        self.assertNotIn(to_small_caps("Add Account"), rendered)
+
         frames = chunk_reveal_frames("Hello there friend\nWelcome back home", words_per_step=2)
         self.assertGreaterEqual(len(frames), 3)
         self.assertEqual(frames[-1], "Hello there friend\nWelcome back home")
@@ -251,9 +278,12 @@ class TestEmojiRegistry(unittest.TestCase):
         self.assertIsNone(reg.get_id("crown"))
         self.assertEqual(reg.render_html("crown"), "🎯")
 
-        # Intro emoji defaults ready out of the box
+        # Intro emoji defaults ready out of the box & all 17 unique vcBot IDs are in the pool
         self.assertTrue(reg.intro_enabled)
         self.assertIn("5445284980978621387", reg.intro_emoji_html)
+        pool_ids = {eid for _fb, eid in reg.pool}
+        self.assertIn("5397916757333648639", pool_ids)
+        self.assertEqual(len(pool_ids), 17)
 
 
 if __name__ == "__main__":

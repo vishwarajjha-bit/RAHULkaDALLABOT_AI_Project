@@ -10,7 +10,12 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from config.constants import ADMIN_PERMISSIONS
-from services.bot_api import build_inline_button as btn, build_rich_dashboard
+from services.bot_api import (
+    build_inline_button as btn,
+    build_rich_dashboard,
+    to_sans_bold,
+    to_sans_bold_italic,
+)
 from services.emoji_pack import (
     SLOT_LABELS,
     extract_custom_emojis_from_message,
@@ -18,7 +23,7 @@ from services.emoji_pack import (
 )
 from .accounts_ui import AccountsUI
 from .context import AppContext
-from .keyboards import back_home_kb, icon_btn, main_dashboard_kb
+from .keyboards import back_home_kb, dashboard_button_groups, icon_btn
 from .tagger_ui import TaggerUI
 
 
@@ -44,13 +49,19 @@ class Router:
 
         e = self.ctx.emojis
         emo_stats = e.summary()
-        title_plain = f"{e.get_unicode('brand')} AI Group Controller {e.get_unicode('spark')}"
-        title_html = f"{e.render_html('brand')} AI Group Controller {e.render_html('spark')}"
-        sub_plain = f"{e.get_unicode('bolt')} Multi-account Hinglish persona manager with APInex AI & Group Revival Tagger."
-        sub_html = f"{e.render_html('bolt')} Multi-account Hinglish persona manager with APInex AI &amp; Group Revival Tagger."
-        note_plain = f"{e.get_unicode('admin')} Har managed account ke bio me 'AI controlled account' rakhein. Secrets sirf .env me safe hain."
-        note_html = f"{e.render_html('admin')} Har managed account ke bio me 'AI controlled account' rakhein. Secrets sirf .env me safe hain."
+        title_core = "AI Group Controller"
+        title_plain = f"{e.get_unicode('brand')} {title_core} {e.get_unicode('spark')}"
+        title_html = f"{e.render_html('brand')} {to_sans_bold(title_core)} {e.render_html('spark')}"
+        sub_text = "Multi-account Hinglish persona manager with APInex AI & Group Revival Tagger."
+        sub_plain = f"{e.get_unicode('bolt')} {to_sans_bold_italic('Control Center')} — {sub_text}"
+        sub_html = f"{e.render_html('bolt')} <i>{to_sans_bold_italic('Control Center')} — Multi-account Hinglish persona manager with APInex AI &amp; Group Revival Tagger.</i>"
+        note_text = "Har managed account ke bio me 'AI controlled account' rakhein. Secrets sirf .env me safe hain."
+        note_plain = f"{e.get_unicode('admin')} {note_text}"
+        note_html = f"{e.render_html('admin')} {note_text}"
 
+        action_rows, control_rows = dashboard_button_groups(
+            self.ctx.accounts.global_paused, anim_on, emojis=e
+        )
         blocks = build_rich_dashboard(
             title=title_plain,
             subtitle=sub_plain,
@@ -58,7 +69,7 @@ class Router:
                 (f"{e.get_unicode('accounts')} Accounts Online", f"{online_count} / {len(accounts)}"),
                 (f"{e.get_unicode('chat')} Active AI Groups", f"{active_groups}"),
                 (f"{e.get_unicode('schedule')} Pending Schedules", f"{len(schedules)}"),
-                (f"{e.get_unicode('spark')} Premium Emojis", f"{emo_stats['pool_size']} ({emo_stats['bound_slots']}/{emo_stats['total_slots']} slots)"),
+                (f"{e.get_unicode('spark')} Premium Emojis", f"{emo_stats['pool_size']} ({emo_stats['bound_slots']}/{emo_stats['total_slots']})"),
                 (f"{e.get_unicode('fire')} APInex Model", self.ctx.settings.apinex_model),
                 (f"{e.get_unicode('online') if not self.ctx.accounts.global_paused else e.get_unicode('pause')} Status", "Paused" if self.ctx.accounts.global_paused else "Active"),
             ],
@@ -66,8 +77,10 @@ class Router:
             title_html=title_html,
             subtitle_html=sub_html,
             note_html=note_html,
+            action_rows=action_rows,
+            control_rows=control_rows,
         )
-        kb = main_dashboard_kb(self.ctx.accounts.global_paused, anim_on, emojis=e)
+        kb = action_rows + control_rows
         return blocks, kb
 
     async def _play_intro_emoji(self, chat_id: int) -> None:

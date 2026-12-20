@@ -1,10 +1,12 @@
 """Hybrid Telegram Bot API 10.1+ HTTP wrapper.
 
 Supports:
-- sendRichMessage with structured headings, paragraphs, tables, dividers, and quotes
-- Native RGB button styles (primary / success / danger / link)
-- Smooth /start streaming reveal via sendRichMessageDraft / sendMessageDraft
-- Graceful automatic fallback to standard HTML sendMessage / editMessageText
+- sendRichMessage with structured headings, paragraphs, tables, dividers, quotes,
+  and embedded interactive button blocks (type: "buttons")
+- Premium Unicode typography helpers (small caps, sans bold, sans bold italic)
+- Native RGB button styles (primary / success / danger / link) + custom emoji icons
+- Smooth /start streaming reveal via sendMessageDraft with editMessageText fallback
+- Graceful automatic fallback: embedded buttons -> reply_markup -> standard HTML
 """
 
 from __future__ import annotations
@@ -66,6 +68,38 @@ def build_inline_button(
     return btn
 
 
+# --- Premium Unicode Typography Helpers (renders natively on Android/iOS/Desktop) ---
+_SMALL_CAPS_MAP = str.maketrans(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+    "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ",
+)
+
+_SANS_BOLD_MAP = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+    "𝗔𝗕𝗖𝗗𝗘𝗙𝗚𝗛𝗜𝗝𝗞𝗟𝗠𝗡𝗢𝗣𝗤𝗥𝗦𝗧𝗨𝗩𝗪𝗫𝗬𝗭𝗮𝗯𝗰𝗱𝗲𝗳𝗴𝗵𝗶𝗷𝗸𝗹𝗺𝗻𝗼𝗽𝗾𝗿𝘀𝘁𝘂𝘃𝘄𝘅𝘆𝘇𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵",
+)
+
+_SANS_BOLD_ITALIC_MAP = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+    "𝘼𝘽𝘾𝘿𝙀𝙁𝙂𝙃𝙄𝙅𝙆𝙇𝙈𝙉𝙊𝙋𝙌𝙍𝙎𝙏𝙐𝙑𝙒𝙓𝙔𝙕𝙖𝙗𝙘𝙙𝙚𝙛𝙜𝙝𝙞𝙟𝙠𝙡𝙢𝙣𝙤𝙥𝙦𝙧𝙨𝙩𝙪𝙫𝙬𝙭𝙮𝙯",
+)
+
+
+def to_small_caps(text: str) -> str:
+    """Convert ASCII letters to sleek Telegram-safe small caps, preserving emojis/symbols."""
+    return (text or "").translate(_SMALL_CAPS_MAP)
+
+
+def to_sans_bold(text: str) -> str:
+    """Convert ASCII letters/digits to bold geometric sans-serif display font."""
+    return (text or "").translate(_SANS_BOLD_MAP)
+
+
+def to_sans_bold_italic(text: str) -> str:
+    """Convert ASCII letters to sleek bold-italic accent font."""
+    return (text or "").translate(_SANS_BOLD_ITALIC_MAP)
+
+
 # --- Bot API 10.1+ Rich Message Block Builders ---
 def rich_heading(text: str, level: int = 2) -> Dict[str, Any]:
     return {"type": "section_heading", "level": max(1, min(6, level)), "text": text}
@@ -81,6 +115,11 @@ def rich_quote(text: str) -> Dict[str, Any]:
 
 def rich_divider() -> Dict[str, Any]:
     return {"type": "divider"}
+
+
+def rich_buttons(rows: Sequence[Sequence[Dict[str, Any]]]) -> Dict[str, Any]:
+    """Build an embedded interactive button block rendered INSIDE sendRichMessage."""
+    return {"type": "buttons", "buttons": [list(row) for row in rows if row]}
 
 
 def rich_table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> Dict[str, Any]:
@@ -106,7 +145,7 @@ def rich_table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> Dict[st
 
 
 def blocks_to_html(blocks: Sequence[Dict[str, Any]]) -> str:
-    """Clean HTML fallback renderer preserving <tg-emoji> tags when a client lacks Bot API 10.1+ rich blocks."""
+    """Clean HTML fallback renderer preserving <tg-emoji> tags and skipping embedded button blocks."""
     def _render_text_or_html(blk: Dict[str, Any]) -> str:
         if blk.get("html_text"):
             return str(blk["html_text"])
@@ -115,6 +154,9 @@ def blocks_to_html(blocks: Sequence[Dict[str, Any]]) -> str:
     parts: List[str] = []
     for blk in blocks:
         btype = blk.get("type", "")
+        if btype == "buttons":
+            # Rendered via reply_markup inline_keyboard during fallback to avoid duplicates.
+            continue
         if btype == "section_heading":
             parts.append(f"<b>{_render_text_or_html(blk)}</b>")
         elif btype == "paragraph":
@@ -127,7 +169,7 @@ def blocks_to_html(blocks: Sequence[Dict[str, Any]]) -> str:
             table_lines: List[str] = []
             for row in blk.get("rows", []):
                 cells = [str(c.get("text", "")) for c in row.get("cells", [])]
-                table_lines.append(" | ".join(cells))
+                table_lines.append(" │ ".join(cells))
             if table_lines:
                 parts.append(f"<pre>{html.escape(chr(10).join(table_lines))}</pre>")
     return "\n\n".join(p for p in parts if p)
@@ -141,25 +183,36 @@ def build_rich_dashboard(
     title_html: str = "",
     subtitle_html: str = "",
     note_html: str = "",
+    action_rows: Optional[Sequence[Sequence[Dict[str, Any]]]] = None,
+    control_rows: Optional[Sequence[Sequence[Dict[str, Any]]]] = None,
 ) -> List[Dict[str, Any]]:
-    """Build a crisp Admin Dashboard layout using Bot API 10.1+ rich blocks."""
-    h_blk = rich_heading(title, level=1)
-    if title_html:
-        h_blk["html_text"] = title_html
+    """Build a premium Admin Dashboard using Bot API 10.1+ rich blocks and embedded buttons."""
+    styled_title = to_sans_bold(title)
+    h_blk = rich_heading(styled_title, level=1)
+    h_blk["html_text"] = title_html or styled_title
     p_blk = rich_paragraph(subtitle)
     if subtitle_html:
         p_blk["html_text"] = subtitle_html
+
     blocks: List[Dict[str, Any]] = [
         h_blk,
         p_blk,
         rich_divider(),
-        rich_table(headers=["Metric", "Status"], rows=list(metrics)),
+        rich_table(
+            headers=[to_small_caps("Metric"), to_small_caps("Status")],
+            rows=[(to_small_caps(k), v) for k, v in metrics],
+        ),
     ]
+    if action_rows:
+        blocks.append(rich_buttons(action_rows))
     if note:
         q_blk = rich_quote(note)
         if note_html:
             q_blk["html_text"] = note_html
         blocks.append(q_blk)
+    if control_rows:
+        blocks.append(rich_divider())
+        blocks.append(rich_buttons(control_rows))
     return blocks
 
 
@@ -304,31 +357,85 @@ class BotAPI:
         except Exception:
             pass
 
+    @staticmethod
+    def _strip_embedded_buttons(blocks: Sequence[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[List[Dict[str, Any]]]]:
+        """Separate non-button rich blocks from embedded button rows for fallback compatibility."""
+        clean_blocks: List[Dict[str, Any]] = []
+        extracted_rows: List[List[Dict[str, Any]]] = []
+        for blk in blocks:
+            if blk.get("type") == "buttons":
+                extracted_rows.extend([list(r) for r in (blk.get("buttons") or []) if r])
+            else:
+                clean_blocks.append(blk)
+        return clean_blocks, extracted_rows
+
+    @staticmethod
+    def _clean_rich_blocks(blocks: Sequence[Dict[str, Any]], strip_styles: bool = False) -> List[Dict[str, Any]]:
+        """Drop internal html_text helper keys before sending to Telegram sendRichMessage."""
+        cleaned: List[Dict[str, Any]] = []
+        for blk in blocks:
+            item = {k: v for k, v in blk.items() if k != "html_text"}
+            if strip_styles and item.get("type") == "buttons":
+                item["buttons"] = [
+                    [{k: v for k, v in b.items() if k not in {"style", "icon_custom_emoji_id"}} for b in row]
+                    for row in (item.get("buttons") or [])
+                ]
+            cleaned.append(item)
+        return cleaned
+
     async def send_rich_message(
         self,
         chat_id: int,
         blocks: Sequence[Dict[str, Any]],
         buttons: Optional[List[List[Dict[str, Any]]]] = None,
     ) -> Dict[str, Any]:
-        """Send Bot API 10.1+ rich block message with seamless HTML fallback."""
+        """Send Bot API 10.1+ rich block message with embedded buttons and 3-tier fallback:
+        1) sendRichMessage with embedded 'buttons' blocks inside the message body
+        2) sendRichMessage with buttons moved to reply_markup inline_keyboard
+        3) Standard HTML sendMessage with reply_markup inline_keyboard
+        """
+        plain_blocks, embedded_rows = self._strip_embedded_buttons(blocks)
+        fallback_buttons = buttons if buttons is not None else (embedded_rows or None)
+
         if self._rich_supported is not False:
-            payload: Dict[str, Any] = {
-                "chat_id": chat_id,
-                "rich_message": {"blocks": list(blocks)},
-            }
-            if buttons is not None:
-                payload["reply_markup"] = {"inline_keyboard": buttons}
-            try:
-                res = await self.call("sendRichMessage", payload)
-                self._rich_supported = True
-                return res
-            except RuntimeError as exc:
-                err_low = str(exc).lower()
-                if "method not found" in err_low or "sendrichmessage" in err_low or "404" in err_low:
-                    self._rich_supported = False
-                else:
-                    logger.debug("sendRichMessage fallback triggered: %s", exc)
-        return await self.send_message(chat_id, blocks_to_html(blocks), buttons=buttons, parse_mode="HTML")
+            # Tier 1: Try embedded buttons directly INSIDE the rich message body
+            if embedded_rows:
+                try:
+                    payload_embedded: Dict[str, Any] = {
+                        "chat_id": chat_id,
+                        "rich_message": {"blocks": self._clean_rich_blocks(blocks, strip_styles=(self._style_supported is False))},
+                    }
+                    res = await self.call("sendRichMessage", payload_embedded)
+                    self._rich_supported = True
+                    return res
+                except RuntimeError as exc:
+                    err_low = str(exc).lower()
+                    if "method not found" in err_low or "sendrichmessage" in err_low or "404" in err_low:
+                        self._rich_supported = False
+                    else:
+                        logger.debug("Embedded rich buttons fallback to reply_markup: %s", exc)
+
+            # Tier 2: Rich blocks with traditional reply_markup inline_keyboard
+            if self._rich_supported is not False:
+                payload: Dict[str, Any] = {
+                    "chat_id": chat_id,
+                    "rich_message": {"blocks": self._clean_rich_blocks(plain_blocks)},
+                }
+                if fallback_buttons is not None:
+                    payload["reply_markup"] = {"inline_keyboard": fallback_buttons}
+                try:
+                    res = await self.call("sendRichMessage", payload)
+                    self._rich_supported = True
+                    return res
+                except RuntimeError as exc:
+                    err_low = str(exc).lower()
+                    if "method not found" in err_low or "sendrichmessage" in err_low or "404" in err_low:
+                        self._rich_supported = False
+                    else:
+                        logger.debug("sendRichMessage fallback triggered: %s", exc)
+
+        # Tier 3: Standard HTML message with RGB buttons & custom emoji icons
+        return await self.send_message(chat_id, blocks_to_html(blocks), buttons=fallback_buttons, parse_mode="HTML")
 
     async def send_reveal_dashboard(
         self,

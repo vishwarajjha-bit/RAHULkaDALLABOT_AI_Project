@@ -107,6 +107,11 @@ PRELOADED_CUSTOM_EMOJIS: Dict[str, Tuple[str, str]] = {
     "guide": ("📘", "5431449001532594346"),
 }
 
+# Additional verified real IDs saved in the pool for manual slot binding
+EXTRA_POOL_CUSTOM_EMOJIS: Tuple[Tuple[str, str], ...] = (
+    ("➖", "5397916757333648639"),
+)
+
 DEFAULT_INTRO_EMOJI_HTML = '<tg-emoji emoji-id="5445284980978621387">🚀</tg-emoji>'
 
 # UI Slot -> Strict meaning-equivalent Unicode emojis (normalized without VS16)
@@ -291,6 +296,10 @@ class EmojiRegistry:
             if slot not in self.slot_ids and slot not in self.slot_fallbacks:
                 self.slot_ids[slot] = eid
                 self.slot_fallbacks[slot] = fb
+            if eid not in existing_ids:
+                self.pool.append((fb, eid))
+                existing_ids.add(eid)
+        for fb, eid in EXTRA_POOL_CUSTOM_EMOJIS:
             if eid not in existing_ids:
                 self.pool.append((fb, eid))
                 existing_ids.add(eid)
