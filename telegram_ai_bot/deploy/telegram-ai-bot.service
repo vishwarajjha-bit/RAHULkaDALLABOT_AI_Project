@@ -1,0 +1,16 @@
+[Unit]
+Description=Telegram Multi-Account AI Group Controller Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/YOUR_REPO/telegram_ai_bot
+ExecStart=/home/ubuntu/YOUR_REPO/telegram_ai_bot/.venv/bin/python /home/ubuntu/YOUR_REPO/telegram_ai_bot/main.py
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

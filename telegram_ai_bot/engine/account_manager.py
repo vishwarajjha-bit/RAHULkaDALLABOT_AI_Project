@@ -1,0 +1,422 @@
+"""Persistent Telethon multi-account manager with AI listeners, typing realism, and DM auto-reply."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import random
+import time
+from typing import Any, Dict, List, Optional, Set, Tuple
+
+from config.constants import (
+    DEFAULT_PERSONA_DESCRIPTION,
+    MAX_TYPING_DELAY,
+    MIN_TYPING_DELAY,
+    SYSTEM_USER_IDS,
+    TYPING_CHARS_PER_SEC,
+)
+from config.settings import Settings
+from core.context_buffer import (
+    ContextBuffer,
+    ContextMessage,
+    CooldownTracker,
+    LoopGuard,
+    MessageDebouncer,
+)
+from core.database import Database
+from core.security import SessionCipher, mask_phone
+from services.apinex_client import APInexClient
+from services.backup_service import BackupService
+
+logger = logging.getLogger(__name__)
+
+
+def calculate_typing_delay(text: str) -> float:
+    """Compute a realistic human typing duration proportional to reply length."""
+    chars = max(1, len((text or "").strip()))
+    base = chars / TYPING_CHARS_PER_SEC
+    jitter = random.uniform(-0.3, 0.7)
+    return round(max(MIN_TYPING_DELAY, min(MAX_TYPING_DELAY, base + jitter)), 2)
+
+
+class PendingLogin:
+    """Holds transient in-memory state during Phone -> Numpad OTP -> 2FA login."""
+
+    def __init__(self, client: Any, phone: str, phone_code_hash: str) -> None:
+        self.client = client
+        self.phone = phone
+        self.phone_code_hash = phone_code_hash
+        self.otp_buffer = ""
+        self.created_at = time.time()
+
+
+class AccountManager:
+    """Manages multiple persistent Telethon userbot sessions inside one asyncio loop."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        db: Database,
+        cipher: SessionCipher,
+        ai_client: APInexClient,
+        backup_service: BackupService,
+    ) -> None:
+        self.settings = settings
+        self.db = db
+        self.cipher = cipher
+        self.ai_client = ai_client
+        self.backup = backup_service
+
+        self.clients: Dict[int, Any] = {}           # local account_id -> TelegramClient
+        self.account_tg_ids: Dict[int, int] = {}    # local account_id -> Telegram user ID
+        self.managed_tg_ids: Set[int] = set()       # all managed Telegram user IDs
+        self.pending_logins: Dict[int, PendingLogin] = {}  # admin_id -> PendingLogin
+        self.global_paused: bool = False
+
+        self.context_buffer = ContextBuffer(max_messages=24)
+        self.loop_guard = LoopGuard(max_consecutive_bot_replies=settings.default_max_bot_exchanges)
+        self.cooldowns = CooldownTracker()
+        self.debouncer = MessageDebouncer(delay_seconds=settings.default_debounce_seconds)
+
+    # --- Startup & Shutdown ---
+    async def start_all(self) -> int:
+        paused_raw = await self.db.get_setting("global_paused", "0")
+        self.global_paused = paused_raw == "1"
+        accounts = await self.db.list_accounts()
+        started = 0
+        for acc in accounts:
+            if not acc.get("is_active"):
+                continue
+            ok = await self.start_account(int(acc["id"]))
+            if ok:
+                started += 1
+        return started
+
+    async def stop_all(self) -> None:
+        self.debouncer.cancel_all()
+        for admin_id in list(self.pending_logins.keys()):
+            await self.cancel_login(admin_id)
+        for account_id in list(self.clients.keys()):
+            await self.stop_account(account_id)
+
+    async def start_account(self, account_id: int) -> bool:
+        from telethon import TelegramClient, events
+        from telethon.sessions import StringSession
+
+        if account_id in self.clients:
+            return True
+        acc = await self.db.get_account(account_id)
+        if not acc:
+            return False
+
+        try:
+            sess_str = self.cipher.decrypt(str(acc["encrypted_session"]))
+            client = TelegramClient(StringSession(sess_str), self.settings.api_id, self.settings.api_hash)
+            await client.connect()
+            if not await client.is_user_authorized():
+                await client.disconnect()
+                await self.db.update_account(account_id, status="logged_out", last_error="Session expired/revoked")
+                return False
+
+            me = await client.get_me()
+            tg_uid = int(me.id)
+            self.clients[account_id] = client
+            self.account_tg_ids[account_id] = tg_uid
+            self.managed_tg_ids.add(tg_uid)
+
+            @client.on(events.NewMessage(incoming=True))
+            async def _on_incoming(event: Any) -> None:
+                await self._handle_incoming_message(account_id, client, event)
+
+            await self.db.update_account(account_id, status="online", last_error="")
+            logger.info("Started account #%s (%s)", account_id, acc.get("display_name"))
+            return True
+        except Exception as exc:
+            logger.warning("Failed to start account #%s: %s", account_id, exc)
+            await self.db.update_account(account_id, status="error", last_error=str(exc)[:200])
+            return False
+
+    async def stop_account(self, account_id: int) -> None:
+        client = self.clients.pop(account_id, None)
+        tg_uid = self.account_tg_ids.pop(account_id, None)
+        if tg_uid:
+            self.managed_tg_ids.discard(tg_uid)
+        self.context_buffer.clear_account(account_id)
+        if client:
+            try:
+                await client.disconnect()
+            except Exception:
+                pass
+
+    # --- Multi-Step Login Flow (Phone -> Virtual Numpad OTP -> 2FA without saving password!) ---
+    async def begin_login(self, admin_id: int, phone: str) -> None:
+        from telethon import TelegramClient
+        from telethon.sessions import StringSession
+
+        await self.cancel_login(admin_id)
+        clean_phone = phone.strip().replace(" ", "")
+        client = TelegramClient(StringSession(), self.settings.api_id, self.settings.api_hash)
+        await client.connect()
+        try:
+            sent = await client.send_code_request(clean_phone)
+            self.pending_logins[admin_id] = PendingLogin(client, clean_phone, sent.phone_code_hash)
+        except Exception:
+            await client.disconnect()
+            raise
+
+    async def submit_otp(self, admin_id: int, otp: str) -> Tuple[str, Optional[int]]:
+        """Return ('success', account_id) or ('needs_2fa', None)."""
+        from telethon.errors import SessionPasswordNeededError
+
+        pending = self.pending_logins.get(admin_id)
+        if not pending:
+            raise RuntimeError("Login session expired. Start again.")
+        try:
+            await pending.client.sign_in(
+                phone=pending.phone,
+                code=otp.strip(),
+                phone_code_hash=pending.phone_code_hash,
+            )
+        except SessionPasswordNeededError:
+            return ("needs_2fa", None)
+
+        account_id = await self._finalize_login(admin_id, pending)
+        return ("success", account_id)
+
+    async def submit_2fa_password(self, admin_id: int, password: str) -> int:
+        """Verify 2FA once in memory and NEVER store or log the password."""
+        pending = self.pending_logins.get(admin_id)
+        if not pending:
+            raise RuntimeError("Login session expired. Start again.")
+        await pending.client.sign_in(password=password)
+        return await self._finalize_login(admin_id, pending)
+
+    async def _finalize_login(self, admin_id: int, pending: PendingLogin) -> int:
+        me = await pending.client.get_me()
+        session_str = pending.client.session.save()
+        encrypted = self.cipher.encrypt(session_str)
+        display_name = f"{getattr(me, 'first_name', '') or ''} {getattr(me, 'last_name', '') or ''}".strip() or "Account"
+        username = f"@{me.username}" if getattr(me, "username", None) else ""
+        masked = mask_phone(pending.phone)
+
+        account_id = await self.db.upsert_account(
+            tg_user_id=int(me.id),
+            display_name=display_name,
+            username=username,
+            phone_masked=masked,
+            encrypted_session=encrypted,
+            persona=DEFAULT_PERSONA_DESCRIPTION,
+            dm_cooldown_hours=self.settings.default_dm_cooldown_hours,
+        )
+        await pending.client.disconnect()
+        self.pending_logins.pop(admin_id, None)
+
+        await self.start_account(account_id)
+        await self.backup.log(
+            "#ACCOUNT_LOGIN",
+            admin_id,
+            f"Added/updated account #{account_id} ({display_name}, {masked}). 2FA not stored.",
+        )
+        return account_id
+
+    async def cancel_login(self, admin_id: int) -> None:
+        pending = self.pending_logins.pop(admin_id, None)
+        if pending:
+            try:
+                await pending.client.disconnect()
+            except Exception:
+                pass
+
+    # --- Global Pause ---
+    async def set_global_paused(self, paused: bool) -> None:
+        self.global_paused = paused
+        await self.db.set_setting("global_paused", "1" if paused else "0")
+
+    # --- Group Event Handling & DM Auto-Reply ---
+    async def _handle_incoming_message(self, account_id: int, client: Any, event: Any) -> None:
+        if self.global_paused:
+            return
+        acc = await self.db.get_account(account_id)
+        if not acc or not acc.get("is_active"):
+            return
+
+        sender_id = int(getattr(event, "sender_id", 0) or 0)
+        if sender_id == 0 or sender_id in SYSTEM_USER_IDS:
+            return
+        my_tg_id = self.account_tg_ids.get(account_id, 0)
+        if sender_id == my_tg_id:
+            return
+
+        try:
+            sender = await event.get_sender()
+            if getattr(sender, "bot", False) or getattr(sender, "deleted", False):
+                return
+            sender_name = getattr(sender, "first_name", None) or "Member"
+        except Exception:
+            sender_name = "Member"
+
+        if event.is_private:
+            await self._handle_dm(account_id, acc, client, event, sender_id)
+            return
+
+        if not (event.is_group or event.is_channel):
+            return
+
+        text = (event.raw_text or "").strip()
+        if not text:
+            return
+
+        group_id = int(event.chat_id)
+        gc = await self.db.get_group_config(account_id, group_id)
+        if not gc or not gc.get("enabled"):
+            return
+
+        ai_mode = str(gc.get("ai_mode", "reply_only"))
+        if ai_mode == "paused":
+            return
+
+        reply_to_msg_id = event.reply_to_msg_id if getattr(event, "is_reply", False) else None
+        is_managed_sender = sender_id in self.managed_tg_ids
+        if not is_managed_sender:
+            self.loop_guard.record_human_message(group_id)
+
+        ctx_msg = ContextMessage(
+            msg_id=int(event.id),
+            sender_id=sender_id,
+            sender_name=sender_name,
+            text=text,
+            reply_to_msg_id=reply_to_msg_id,
+            is_managed_account=is_managed_sender,
+        )
+        self.context_buffer.add(account_id, group_id, ctx_msg)
+
+        # Prevent infinite AI-to-AI reply loops
+        if not self.loop_guard.can_managed_account_reply(group_id, is_managed_sender):
+            return
+
+        # Determine if this message directly targets this account (reply or @mention)
+        is_mentioned = bool(getattr(event, "mentioned", False))
+        is_reply_to_me = False
+        if reply_to_msg_id:
+            try:
+                replied = await event.get_reply_message()
+                if replied and int(getattr(replied, "sender_id", 0) or 0) == my_tg_id:
+                    is_reply_to_me = True
+            except Exception:
+                pass
+
+        if ai_mode == "reply_only":
+            if not (is_reply_to_me or is_mentioned):
+                return
+        elif ai_mode == "active":
+            prob = float(gc.get("reply_probability", 0.35))
+            if not (is_reply_to_me or is_mentioned) and random.random() > prob:
+                return
+
+        cooldown_sec = int(gc.get("cooldown_seconds", 20))
+        if not is_reply_to_me and not self.cooldowns.is_ready((account_id, group_id), cooldown_sec):
+            return
+
+        # Batch bursts when 3-4+ people chat quickly
+        self.debouncer.schedule(
+            account_id,
+            group_id,
+            ctx_msg,
+            lambda key, batch: self._flush_group_reply(key[0], key[1], batch, client, gc, acc, is_reply_to_me),
+        )
+
+    async def _flush_group_reply(
+        self,
+        account_id: int,
+        group_id: int,
+        batch: List[ContextMessage],
+        client: Any,
+        gc: Dict[str, Any],
+        acc: Dict[str, Any],
+        is_reply_to_me: bool,
+    ) -> None:
+        from telethon.errors import FloodWaitError
+
+        if self.global_paused or not self.ai_client.is_configured:
+            return
+        last_msg = batch[-1]
+        ai_mode = str(gc.get("ai_mode", "reply_only"))
+        history = (
+            self.context_buffer.get_thread(account_id, group_id, last_msg.msg_id)
+            if ai_mode == "reply_only"
+            else self.context_buffer.get(account_id, group_id, limit=18)
+        )
+        try:
+            reply_text = await self.ai_client.generate_group_reply(
+                account_name=str(acc.get("display_name", "Friend")),
+                persona=str(acc.get("persona", "")),
+                history=history,
+                group_title=str(gc.get("group_title", "")),
+                emoji_level=str(acc.get("emoji_level", "medium")),
+                mode=ai_mode,
+            )
+            if not reply_text or reply_text == "[SKIP]":
+                return
+
+            delay = calculate_typing_delay(reply_text)
+            async with client.action(group_id, "typing"):
+                await asyncio.sleep(delay)
+                sent = await client.send_message(
+                    group_id,
+                    reply_text,
+                    reply_to=last_msg.msg_id if (is_reply_to_me or ai_mode == "reply_only") else None,
+                )
+
+            self.cooldowns.mark((account_id, group_id))
+            self.loop_guard.record_managed_reply(group_id)
+            self.context_buffer.add(
+                account_id,
+                group_id,
+                ContextMessage(
+                    msg_id=int(getattr(sent, "id", 0)),
+                    sender_id=self.account_tg_ids.get(account_id, 0),
+                    sender_name=str(acc.get("display_name", "Me")),
+                    text=reply_text,
+                    reply_to_msg_id=last_msg.msg_id,
+                    is_managed_account=True,
+                ),
+            )
+        except FloodWaitError as exc:
+            await self.db.update_account(account_id, status="floodwait", last_error=f"Wait {exc.seconds}s")
+            await self.backup.log("#FLOODWAIT", account_id, f"Group {group_id}: FloodWait {exc.seconds}s")
+        except Exception as exc:
+            logger.warning("Group reply error (acc #%s, grp %s): %s", account_id, group_id, exc)
+
+    async def _handle_dm(
+        self,
+        account_id: int,
+        acc: Dict[str, Any],
+        client: Any,
+        event: Any,
+        sender_id: int,
+    ) -> None:
+        from telethon.errors import FloodWaitError
+
+        if not acc.get("dm_enabled"):
+            return
+        custom = str(acc.get("dm_custom_reply") or "").strip()
+        global_reply = await self.db.get_setting("global_dm_reply", self.settings.default_global_dm_reply)
+        reply_text = custom or (global_reply or "").strip()
+        if not reply_text:
+            return
+
+        cd_hours = max(1, int(acc.get("dm_cooldown_hours") or self.settings.default_dm_cooldown_hours))
+        cd_key = ("dm", account_id, sender_id)
+        if not self.cooldowns.is_ready(cd_key, cd_hours * 3600):
+            return
+
+        try:
+            delay = calculate_typing_delay(reply_text)
+            async with client.action(sender_id, "typing"):
+                await asyncio.sleep(delay)
+                await client.send_message(sender_id, reply_text)
+            self.cooldowns.mark(cd_key)
+        except FloodWaitError as exc:
+            await self.backup.log("#FLOODWAIT_DM", account_id, f"DM {sender_id}: FloodWait {exc.seconds}s")
+        except Exception as exc:
+            logger.warning("DM auto-reply error (acc #%s): %s", account_id, exc)

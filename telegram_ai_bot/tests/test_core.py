@@ -1,0 +1,216 @@
+"""Fast stdlib unittest suite verifying pure logic across config, core, services, and engine."""
+
+from __future__ import annotations
+
+import os
+import random
+import tempfile
+import unittest
+from types import SimpleNamespace
+
+from config.settings import Settings, load_settings
+from core.context_buffer import ContextBuffer, ContextMessage, CooldownTracker, LoopGuard
+from core.security import SessionCipher, has_permission, mask_phone, redact_secret
+from engine.account_manager import calculate_typing_delay
+from engine.tagger import (
+    chunk_members,
+    extract_reply_message_id,
+    format_batch_mentions,
+    format_progress_bar,
+    should_skip_participant,
+)
+from services.backup_service import format_readable_report
+from services.bot_api import (
+    auto_button_style,
+    blocks_to_html,
+    build_inline_button,
+    build_rich_dashboard,
+    chunk_reveal_frames,
+)
+from services.prompts import (
+    build_chat_messages,
+    build_tag_gen_messages,
+    clean_short_reply,
+    parse_generated_lines,
+)
+
+
+class TestConfigAndSecurity(unittest.TestCase):
+    def test_settings_validation_catches_placeholders(self) -> None:
+        s = Settings(bot_token="YOUR_TELEGRAM_BOT_TOKEN_HERE", api_id=0, api_hash="", admin_ids=[])
+        errs = s.validate_for_runtime()
+        self.assertGreaterEqual(len(errs), 4)
+
+    def test_settings_load_env(self) -> None:
+        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".env") as tmp:
+            tmp.write(
+                "BOT_TOKEN=123:abc\n"
+                "API_ID=4242\n"
+                "API_HASH=hashvalue\n"
+                "ADMIN_IDS=111, 222\n"
+                "APINEX_BASE_URL=https://api.apinex.bond/v1/\n"
+                "APINEX_MODEL=free/deepseek-v4.1-flash\n"
+            )
+            env_path = tmp.name
+        try:
+            s = load_settings(env_path)
+            self.assertEqual(s.super_owner_id, 111)
+            self.assertEqual(s.admin_ids, [111, 222])
+            self.assertEqual(s.normalized_base_url, "https://api.apinex.bond/v1")
+            self.assertEqual(s.effective_tag_model, "free/deepseek-v4.1-flash")
+            self.assertEqual(s.validate_for_runtime(), [])
+        finally:
+            os.unlink(env_path)
+
+    def test_masking_and_redaction(self) -> None:
+        self.assertTrue(mask_phone("+919876543210").startswith("+91"))
+        self.assertTrue(mask_phone("+919876543210").endswith("3210"))
+        self.assertNotIn("87654", mask_phone("+919876543210"))
+        self.assertEqual(redact_secret("sk-apx-1234567890"), "sk-a...7890")
+        self.assertEqual(redact_secret(""), "not-set")
+
+    def test_session_cipher_plain_mode_roundtrip(self) -> None:
+        cipher = SessionCipher("")
+        enc = cipher.encrypt("sample_session_string")
+        self.assertTrue(enc.startswith("plain:"))
+        self.assertEqual(cipher.decrypt(enc), "sample_session_string")
+
+    def test_acl_permissions(self) -> None:
+        self.assertTrue(has_permission(10, 10, [10], None, "admins"))
+        self.assertTrue(has_permission(20, 10, [10], ["tagger"], "tagger"))
+        self.assertFalse(has_permission(20, 10, [10], ["tagger"], "admins"))
+        self.assertFalse(has_permission(30, 10, [10], None, "any"))
+
+
+class TestContextAndLoopGuard(unittest.TestCase):
+    def test_context_buffer_isolates_groups_and_builds_thread(self) -> None:
+        buf = ContextBuffer(max_messages=10)
+        buf.add(1, -100, ContextMessage(1, 10, "Asha", "chai pe chale?"))
+        buf.add(1, -100, ContextMessage(2, 20, "Me", "haan mast idea", reply_to_msg_id=1, is_managed_account=True))
+        buf.add(1, -100, ContextMessage(3, 30, "Ravi", "mujhe bhi bulao", reply_to_msg_id=2))
+        buf.add(1, -200, ContextMessage(10, 40, "Other", "different group"))
+
+        self.assertEqual(len(buf.get(1, -200)), 1)
+        thread = buf.get_thread(1, -100, 3)
+        self.assertEqual([m.msg_id for m in thread], [1, 2, 3])
+
+    def test_loop_guard_stops_infinite_bot_chains(self) -> None:
+        guard = LoopGuard(max_consecutive_bot_replies=2, reset_seconds=60.0)
+        self.assertTrue(guard.can_managed_account_reply(-100, True, now=10.0))
+        guard.record_managed_reply(-100, now=10.0)
+        guard.record_managed_reply(-100, now=12.0)
+        self.assertFalse(guard.can_managed_account_reply(-100, True, now=15.0))
+        guard.record_human_message(-100)
+        self.assertTrue(guard.can_managed_account_reply(-100, True, now=16.0))
+
+    def test_cooldown_tracker(self) -> None:
+        cd = CooldownTracker()
+        self.assertTrue(cd.is_ready(("dm", 1, 99), 3600, now=100.0))
+        cd.mark(("dm", 1, 99), now=100.0)
+        self.assertFalse(cd.is_ready(("dm", 1, 99), 3600, now=1000.0))
+        self.assertTrue(cd.is_ready(("dm", 1, 99), 3600, now=3701.0))
+
+
+class TestPromptsAndBotAPI(unittest.TestCase):
+    def test_prompt_builder_stays_honest_and_hinglish(self) -> None:
+        hist = [ContextMessage(1, 10, "Asha", "tum AI ho kya?")]
+        msgs = build_chat_messages("Bunty", "witty chai lover", hist, group_title="Masti GC")
+        sys_prompt = msgs[0]["content"].lower()
+        self.assertIn("hinglish", sys_prompt)
+        self.assertIn("never lie", sys_prompt)
+        self.assertNotIn("deny being ai", sys_prompt)
+
+    def test_clean_short_reply_and_parse_lines(self) -> None:
+        self.assertEqual(clean_short_reply('"Rahul: Arre mast idea hai yaar!"'), "Arre mast idea hai yaar!")
+        self.assertEqual(clean_short_reply("[SKIP]"), "[SKIP]")
+        lines = parse_generated_lines("1. Chai pi li kya?\n- Aaj sab gayab kyu ho?\n* Weekend plan batao!")
+        self.assertEqual(len(lines), 3)
+        self.assertTrue(lines[0].startswith("Chai"))
+
+    def test_tag_gen_messages_clamp_count(self) -> None:
+        msgs = build_tag_gen_messages("Bunty", "playful", "GC", count=50, topic_hint="chai")
+        self.assertIn("20 unique lines", msgs[0]["content"])
+
+    def test_bot_api_rich_blocks_and_reveal(self) -> None:
+        blocks = build_rich_dashboard("AI Controller", "Hello world", [("Accounts", "2/2")], note="Bio set")
+        rendered = blocks_to_html(blocks)
+        self.assertIn("<b>AI Controller</b>", rendered)
+        self.assertIn("Accounts | 2/2", rendered)
+        frames = chunk_reveal_frames("Hello there friend\nWelcome back home", words_per_step=2)
+        self.assertGreaterEqual(len(frames), 3)
+        self.assertEqual(frames[-1], "Hello there friend\nWelcome back home")
+
+    def test_button_styles_and_safe_backup_report(self) -> None:
+        self.assertEqual(auto_button_style("STOP TAGGING"), "danger")
+        self.assertEqual(auto_button_style("Start Now"), "success")
+        btn = build_inline_button("Accounts", "acc:list")
+        self.assertEqual(btn["style"], "primary")
+        report = format_readable_report({
+            "accounts": [{"id": 1, "display_name": "A", "phone_masked": "+91***1234", "status": "online", "is_active": 1, "dm_enabled": 1}],
+            "group_configs": [],
+            "sub_admins": [],
+        })
+        self.assertIn("omitted", report.lower())
+        self.assertNotIn("2FA Password", report)
+
+
+class TestTaggerHelpers(unittest.TestCase):
+    def test_progress_chunk_and_mentions(self) -> None:
+        self.assertEqual(format_progress_bar(5, 10, length=10), "[█████░░░░░] 50%")
+        chunks = chunk_members([1, 2, 3, 4, 5], 2)
+        self.assertEqual(chunks, [[1, 2], [3, 4], [5]])
+        normal = format_batch_mentions([(101, "Asha"), (102, "Ravi")], emoji_mode=False)
+        self.assertIn("[Asha](tg://user?id=101)", normal)
+        ghost = format_batch_mentions([(101, "Asha")], emoji_mode=True, rng=random.Random(7))
+        self.assertIn("tg://user?id=101", ghost)
+        self.assertNotIn("Asha", ghost)
+
+    def test_extract_reply_id_and_filter(self) -> None:
+        self.assertEqual(extract_reply_message_id("https://t.me/c/1234567/890?single"), 890)
+        self.assertEqual(extract_reply_message_id("421"), 421)
+        self.assertIsNone(extract_reply_message_id("invalid"))
+        self.assertTrue(should_skip_participant(SimpleNamespace(id=777000, bot=False, deleted=False)))
+        self.assertTrue(should_skip_participant(SimpleNamespace(id=123, bot=True, deleted=False)))
+        self.assertTrue(should_skip_participant(SimpleNamespace(id=123, bot=False, deleted=False, participant=SimpleNamespace(anonymous=True))))
+        self.assertFalse(should_skip_participant(SimpleNamespace(id=12345, bot=False, deleted=False)))
+
+    def test_typing_delay_bounds(self) -> None:
+        self.assertGreaterEqual(calculate_typing_delay("hi"), 1.2)
+        self.assertLessEqual(calculate_typing_delay("x" * 500), 6.0)
+
+
+class TestEmojiRegistry(unittest.TestCase):
+    def test_pack_slug_and_entity_extraction(self) -> None:
+        from services.emoji_pack import (
+            EmojiRegistry,
+            extract_custom_emojis_from_message,
+            extract_pack_short_name,
+        )
+        from handlers.keyboards import icon_btn
+
+        self.assertEqual(extract_pack_short_name("https://t.me/addemoji/MyCoolPack"), "MyCoolPack")
+        self.assertEqual(extract_pack_short_name("https://t.me/addstickers/FunStickers"), "FunStickers")
+        self.assertIsNone(extract_pack_short_name("bad link!!"))
+
+        msg = {
+            "text": "🔥✨ hi",
+            "entities": [
+                {"type": "custom_emoji", "offset": 0, "length": 2, "custom_emoji_id": "5368324170671202286"},
+            ],
+        }
+        pairs = extract_custom_emojis_from_message(msg)
+        self.assertEqual(pairs, [("🔥", "5368324170671202286")])
+
+        reg = EmojiRegistry()
+        added = reg.add_pairs(pairs)
+        self.assertEqual(added, 1)
+        self.assertEqual(reg.get_id("fire"), "5368324170671202286")
+        self.assertIn('<tg-emoji emoji-id="5368324170671202286">', reg.render_html("fire"))
+
+        reg.auto_fill_slots_from_pool()
+        btn_obj = icon_btn("Add Account", "acc:add", "add", reg, style="success")
+        self.assertEqual(btn_obj["icon_custom_emoji_id"], "5368324170671202286")
+
+
+if __name__ == "__main__":
+    unittest.main()

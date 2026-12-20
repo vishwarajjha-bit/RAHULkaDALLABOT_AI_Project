@@ -1,0 +1,6 @@
+{
+  "name": "Telegram AI Group Controller",
+  "description": "Modular Python multi-account Telegram AI bot with APInex gateway, Bot API 10.1+ rich admin panel, streaming /start reveal, and full group revival tagging engine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
