@@ -254,9 +254,13 @@ class TestPromptsAndBotAPI(unittest.TestCase):
 
     def test_welcome_animation_reveal_and_erase(self) -> None:
         banner = f"{to_sans_bold('WELCOME BACK')}\n{to_sans_bold('AI Controller')}"
-        reveal, erase = build_welcome_animation_frames(banner, words_per_step=1, max_reveal_steps=4)
-        self.assertGreaterEqual(len(reveal), 2)
+        reveal, erase = build_welcome_animation_frames(banner, chars_per_step=4, max_reveal_steps=8)
+        self.assertGreaterEqual(len(reveal), 4)
+        self.assertEqual(reveal[0], banner[:2])
         self.assertEqual(reveal[-1], banner)
+        # Strictly growing lengths for real typing effect
+        for a, b in zip(reveal, reveal[1:]):
+            self.assertLess(len(a), len(b))
         self.assertEqual(len(erase), len(reveal) - 1)
         self.assertEqual(erase[-1], reveal[0])
 

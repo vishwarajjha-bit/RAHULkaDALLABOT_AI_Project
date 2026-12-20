@@ -386,16 +386,37 @@ def chunk_reveal_frames(text: str, words_per_step: int = 3) -> List[str]:
     return frames or [text]
 
 
-def build_welcome_animation_frames(text: str, words_per_step: int = 2, max_reveal_steps: int = 5) -> Tuple[List[str], List[str]]:
-    """Return (reveal_frames, erase_frames) for a sleek /start welcome appear-then-vanish animation."""
-    raw = chunk_reveal_frames(text, words_per_step=words_per_step)
+def build_welcome_animation_frames(
+    text: str,
+    chars_per_step: int = 4,
+    max_reveal_steps: int = 8,
+) -> Tuple[List[str], List[str]]:
+    """Return (reveal_frames, erase_frames) for a smooth /start welcome typing-then-erase animation."""
+    full = (text or "").strip()
+    if not full:
+        return [], []
+    step_size = max(1, chars_per_step)
+    raw: List[str] = []
+    idx = min(2, len(full))
+    while idx < len(full):
+        chunk = full[:idx].rstrip()
+        if chunk and (not raw or chunk != raw[-1]):
+            raw.append(chunk)
+        idx += step_size
+    if not raw or raw[-1] != full:
+        raw.append(full)
+
     if len(raw) > max_reveal_steps:
-        step = len(raw) / max_reveal_steps
-        reveal = [raw[min(len(raw) - 1, int(i * step))] for i in range(max_reveal_steps)]
-        reveal[-1] = text
+        step = (len(raw) - 1) / max(1, max_reveal_steps - 1)
+        reveal = []
+        for i in range(max_reveal_steps):
+            candidate = raw[min(len(raw) - 1, int(round(i * step)))]
+            if not reveal or candidate != reveal[-1]:
+                reveal.append(candidate)
+        reveal[-1] = full
     else:
         reveal = raw
-    # Reverse reveal (excluding full frame) for smooth erasing vanish effect
+
     erase = list(reversed(reveal[:-1])) if len(reveal) > 1 else []
     return reveal, erase
 
@@ -707,22 +728,22 @@ class BotAPI:
         return await self.send_rich_message(chat_id, blocks)
 
     async def _play_welcome_animation(self, chat_id: int, welcome_text: str) -> None:
-        """Animate a bold welcome banner appearing word-by-word, holding briefly, then erasing away."""
-        reveal, erase = build_welcome_animation_frames(welcome_text, words_per_step=2, max_reveal_steps=4)
+        """Animate a bold welcome banner typing in smoothly, holding briefly, then erasing away."""
+        reveal, erase = build_welcome_animation_frames(welcome_text, chars_per_step=4, max_reveal_steps=8)
         if not reveal:
             return
-        sent = await self.send_message(chat_id, f"<b>{html.escape(reveal[0])} ▌</b>", parse_mode="HTML")
+        sent = await self.send_message(chat_id, f"<b>{html.escape(reveal[0])}▌</b>", parse_mode="HTML")
         msg_id = int(sent["message_id"])
         try:
             for frame in reveal[1:]:
-                await asyncio.sleep(0.24)
-                await self.edit_message(chat_id, msg_id, f"<b>{html.escape(frame)} ▌</b>", parse_mode="HTML")
-            # Brief hold on full bold welcome banner (no cursor)
+                await asyncio.sleep(0.28)
+                await self.edit_message(chat_id, msg_id, f"<b>{html.escape(frame)}▌</b>", parse_mode="HTML")
+            # Hold cleanly on the full bold welcome banner (no cursor)
             await self.edit_message(chat_id, msg_id, f"<b>{html.escape(reveal[-1])}</b>", parse_mode="HTML")
-            await asyncio.sleep(0.65)
+            await asyncio.sleep(0.8)
             # Smooth reverse erase animation
             for frame in erase:
-                await self.edit_message(chat_id, msg_id, f"<b>{html.escape(frame)} ▌</b>", parse_mode="HTML")
+                await self.edit_message(chat_id, msg_id, f"<b>{html.escape(frame)}▌</b>", parse_mode="HTML")
                 await asyncio.sleep(0.22)
         except Exception:
             pass
@@ -737,57 +758,11 @@ class BotAPI:
         animate: bool = True,
         welcome_text: str = "",
     ) -> Dict[str, Any]:
-        """Animate /start welcome (reveal -> erase) + dashboard text reveal, then load full
-        Rich Message once so ALL Premium custom emojis, table cells & embedded buttons appear together.
+        """Play bold welcome typing -> erase animation on /start, then show the full
+        Rich Message dashboard directly with ALL Premium custom emojis & embedded buttons.
         """
-        if not animate:
-            return await self.send_rich_message(chat_id, blocks, buttons=buttons)
-
-        if welcome_text:
+        if animate and welcome_text:
             await self._play_welcome_animation(chat_id, welcome_text)
-
-        plain_text = "\n\n".join(
-            str(b.get("text", ""))
-            for b in blocks
-            if b.get("type") in {"section_heading", "paragraph", "block_quotation"} and b.get("text")
-        )
-        frames = chunk_reveal_frames(plain_text, words_per_step=4)
-        # Cap animation to ~5 smooth steps to avoid flood limits & keep it snappy (~1.3s)
-        if len(frames) > 5:
-            step = len(frames) / 5
-            frames = [frames[min(len(frames) - 1, int(i * step))] for i in range(5)]
-            frames[-1] = plain_text
-
-        # Path 1: Try native Bot API streaming draft (sendMessageDraft), then swap to full Rich Message
-        if self._draft_supported is not False:
-            draft_id = random.randint(1, 2_000_000_000)
-            try:
-                for frame in frames:
-                    await self.call(
-                        "sendMessageDraft",
-                        {"chat_id": chat_id, "draft_id": draft_id, "text": frame + " ▌"},
-                    )
-                    await asyncio.sleep(0.24)
-                self._draft_supported = True
-                return await self.send_rich_message(chat_id, blocks, buttons=buttons)
-            except RuntimeError as exc:
-                if "method not found" in str(exc).lower() or "sendmessagedraft" in str(exc).lower():
-                    self._draft_supported = False
-                else:
-                    logger.debug("sendMessageDraft fallback: %s", exc)
-
-        # Path 2: Progressive editMessageText reveal, then DELETE & send full Rich Message
-        # so ALL Premium <tg-emoji> icons, table styling & embedded buttons load together!
-        sent = await self.send_message(chat_id, html.escape(frames[0]) + " ▌", parse_mode="HTML")
-        msg_id = int(sent["message_id"])
-        for frame in frames[1:]:
-            await asyncio.sleep(0.28)
-            try:
-                await self.edit_message(chat_id, msg_id, html.escape(frame) + " ▌", parse_mode="HTML")
-            except Exception:
-                break
-        await asyncio.sleep(0.2)
-        await self.delete_message(chat_id, msg_id)
         return await self.send_rich_message(chat_id, blocks, buttons=buttons)
 
     async def send_sticker(self, chat_id: int, sticker_file_id: str) -> Optional[Dict[str, Any]]:
