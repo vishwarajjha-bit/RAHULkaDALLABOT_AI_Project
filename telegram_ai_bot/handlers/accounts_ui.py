@@ -79,6 +79,9 @@ class AccountsUI:
         st_slot = "online" if acc.get("status") == "online" else "offline"
         dm_preview = (acc.get("dm_custom_reply") or "").strip() or "(Global Default)"
 
+        dm_cd_raw = acc.get("dm_cooldown_hours")
+        dm_cd = 12 if dm_cd_raw is None else max(0, int(dm_cd_raw))
+        cd_label = "Every DM" if dm_cd == 0 else f"{dm_cd}h"
         tbl = rich_table(
             headers=[to_small_caps("Field"), to_small_caps("Value")],
             rows=[
@@ -86,7 +89,7 @@ class AccountsUI:
                 ((f"{e.get_unicode(st_slot)} {to_small_caps('Status')}", f"{e.render_html(st_slot)} {to_small_caps('Status')}"), (str(acc["status"]), f"<b>{html.escape(str(acc['status']))}</b>")),
                 ((f"{e.get_unicode('group')} {to_small_caps('Groups')}", f"{e.render_html('group')} {to_small_caps('Groups')}"), (f"{len(groups)} assigned", f"<b>{len(groups)}</b> assigned")),
                 ((f"{e.get_unicode('emoji')} {to_small_caps('Emoji Level')}", f"{e.render_html('emoji')} {to_small_caps('Emoji Level')}"), (str(acc.get("emoji_level", "medium")).upper(), f"<b>{html.escape(str(acc.get('emoji_level', 'medium')).upper())}</b>")),
-                ((f"{e.get_unicode('dm')} {to_small_caps('DM Auto-Reply')}", f"{e.render_html('dm')} {to_small_caps('DM Auto-Reply')}"), (f"{'ON' if dm_on else 'OFF'} ({acc.get('dm_cooldown_hours', 12)}h)", f"<b>{'ON' if dm_on else 'OFF'}</b> ({acc.get('dm_cooldown_hours', 12)}h)")),
+                ((f"{e.get_unicode('dm')} {to_small_caps('DM Auto-Reply')}", f"{e.render_html('dm')} {to_small_caps('DM Auto-Reply')}"), (f"{'ON' if dm_on else 'OFF'} ({cd_label})", f"<b>{'ON' if dm_on else 'OFF'}</b> ({cd_label})")),
             ],
         )
         kb = [
@@ -100,10 +103,13 @@ class AccountsUI:
             ],
             [
                 icon_btn(f"DM Reply: {'ON' if dm_on else 'OFF'}", f"acc:dm_toggle:{account_id}", "online" if dm_on else "offline", e, style="success" if dm_on else "danger"),
-                icon_btn("Pause" if active else "Activate", f"acc:toggle:{account_id}", "pause" if active else "online", e, style="danger" if active else "success"),
+                icon_btn(f"DM CD: {cd_label}", f"acc:dm_cd:{account_id}", "schedule", e, style="primary"),
             ],
             [
+                icon_btn("Pause" if active else "Activate", f"acc:toggle:{account_id}", "pause" if active else "online", e, style="danger" if active else "success"),
                 icon_btn("Tag/Revive Here", f"tag:acc:{account_id}", "rocket", e, style="success"),
+            ],
+            [
                 icon_btn("Logout & Remove", f"acc:delete:{account_id}", "trash", e, style="danger"),
             ],
             [
@@ -112,6 +118,9 @@ class AccountsUI:
             ],
         ]
         acc_title = f"Account #{acc['id']}:"
+        full_persona = str(acc.get("persona", "") or "")
+        persona_preview = full_persona[:240] + ("..." if len(full_persona) > 240 else "")
+        p_label = f"Persona ({len(full_persona)} chars):" if len(full_persona) > 240 else "Persona:"
         await self.ctx.bot.send_rich_panel(
             chat_id,
             title=f"{acc_title} {acc['display_name']}",
@@ -119,8 +128,8 @@ class AccountsUI:
             table=tbl,
             body=f"DM Text: {dm_preview[:90]}",
             body_html=f"{e.render_html('dm')} <b>DM Text:</b> <i>{html.escape(dm_preview[:90])}</i>",
-            quote=f"Persona: {str(acc.get('persona', ''))[:240]}",
-            quote_html=f"{e.render_html('persona')} <b>Persona:</b> {html.escape(str(acc.get('persona', ''))[:240])}",
+            quote=f"{p_label} {persona_preview}",
+            quote_html=f"{e.render_html('persona')} <b>{p_label}</b> {html.escape(persona_preview)}",
             rows=kb,
             replace_msg_id=message_id,
         )
@@ -250,8 +259,8 @@ class AccountsUI:
                 chat_id,
                 title=f"Edit Persona — #{account_id}",
                 title_html=f"{e.render_html('persona')} {to_sans_bold(f'Edit Persona — #{account_id}')}",
-                body="Naya character/vibe description bhejein (Hinglish me, 1-3 lines me).",
-                quote="Example: Thoda naughty, chai-lover, witty gamer jo chhote mazedaar replies deta hai.",
+                body="Apne exact DO aur DON'T rules bhejein (NO length limit — jitna lamba chahe bhej sakte ho!). Bot aapke persona ko #1 priority dega.",
+                quote="Example: Sweet Delhi ladki ho. Hamesha chhote reply do. Kabhi 'bhai' ya 'tu' mat bolo, 'aap/ji' bolo. Emojis bilkul mat lagao.",
                 rows=back_home_kb(f"acc:view:{account_id}", e),
                 replace_msg_id=msg_id,
             )
@@ -279,7 +288,20 @@ class AccountsUI:
             acc = await self.ctx.db.get_account(account_id)
             nxt = 0 if (acc or {}).get("dm_enabled") else 1
             await self.ctx.db.update_account(account_id, dm_enabled=nxt)
-            await self.ctx.bot.answer_callback(cb_id, f"DM Auto-Reply: {'ON' if nxt else 'OFF'}")
+            if nxt:
+                self.ctx.accounts.clear_dm_cooldowns(account_id)
+            await self.ctx.bot.answer_callback(cb_id, f"DM Auto-Reply: {'ON (CD reset)' if nxt else 'OFF'}")
+            await self.show_account_detail(chat_id, msg_id, account_id)
+        elif action == "dm_cd":
+            acc = await self.ctx.db.get_account(account_id)
+            order = [12, 6, 1, 0]
+            raw_curr = (acc or {}).get("dm_cooldown_hours")
+            curr = 12 if raw_curr is None else max(0, int(raw_curr))
+            nxt = order[(order.index(curr) + 1) % len(order)] if curr in order else 0
+            await self.ctx.db.update_account(account_id, dm_cooldown_hours=nxt)
+            self.ctx.accounts.clear_dm_cooldowns(account_id)
+            label = "Every DM" if nxt == 0 else f"{nxt}h"
+            await self.ctx.bot.answer_callback(cb_id, f"DM Cooldown: {label} (reset!)")
             await self.show_account_detail(chat_id, msg_id, account_id)
         elif action == "toggle":
             acc = await self.ctx.db.get_account(account_id)
@@ -481,13 +503,14 @@ class AccountsUI:
 
         if state.startswith("acc_persona:"):
             account_id = int(state.split(":")[1])
-            await self.ctx.db.update_account(account_id, persona=text.strip()[:800])
+            full_text = text.strip()
+            await self.ctx.db.update_account(account_id, persona=full_text)
             self.ctx.clear_state(user_id)
             await self.ctx.bot.send_rich_panel(
                 chat_id,
                 title="Persona Updated",
                 title_html=f"{e.render_html('check')} {to_sans_bold('Persona Updated!')}",
-                body=f"Account #{account_id} ka persona update ho gaya!",
+                body=f"Account #{account_id} ka poora persona save ho gaya ({len(full_text)} chars, koi limit nahi)!",
                 rows=[[icon_btn("Open Account", f"acc:view:{account_id}", "accounts", e, style="success")]],
             )
             return True
@@ -495,9 +518,18 @@ class AccountsUI:
         if state.startswith("acc_dm:"):
             account_id = int(state.split(":")[1])
             val = "" if text.strip().upper() == "CLEAR" else text.strip()[:600]
-            await self.ctx.db.update_account(account_id, dm_custom_reply=val)
+            if val:
+                await self.ctx.db.update_account(account_id, dm_custom_reply=val, dm_enabled=1)
+            else:
+                await self.ctx.db.update_account(account_id, dm_custom_reply="")
+            # Crucial: reset DM cooldowns so the new custom message sends immediately on the very next DM test!
+            self.ctx.accounts.clear_dm_cooldowns(account_id)
             self.ctx.clear_state(user_id)
-            note = "Global default DM reply active." if not val else "Custom DM reply saved!"
+            note = (
+                "Global default DM reply active (cooldown reset!)."
+                if not val
+                else "Custom DM reply saved, DM ON, aur purana cooldown reset ho gaya! Ab DM karke turant test kar lo."
+            )
             await self.ctx.bot.send_rich_panel(
                 chat_id,
                 title="DM Reply Updated",

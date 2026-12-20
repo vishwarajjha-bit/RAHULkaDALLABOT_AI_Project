@@ -232,6 +232,10 @@ class AccountManager:
         self.global_paused = paused
         await self.db.set_setting("global_paused", "1" if paused else "0")
 
+    def clear_dm_cooldowns(self, account_id: Optional[int] = None) -> int:
+        """Reset DM auto-reply cooldowns so newly updated custom/global messages trigger right away."""
+        return self.cooldowns.clear_dm(account_id)
+
     # --- Group Event Handling & DM Auto-Reply ---
     async def _handle_incoming_message(self, account_id: int, client: Any, event: Any) -> None:
         if self.global_paused:
@@ -457,16 +461,27 @@ class AccountManager:
         from telethon.errors import FloodWaitError
 
         if not acc.get("dm_enabled"):
+            logger.info("Skip DM (acc #%s, from %s): dm_enabled is OFF", account_id, sender_id)
             return
         custom = str(acc.get("dm_custom_reply") or "").strip()
         global_reply = await self.db.get_setting("global_dm_reply", self.settings.default_global_dm_reply)
         reply_text = custom or (global_reply or "").strip()
         if not reply_text:
+            logger.info("Skip DM (acc #%s, from %s): reply text is empty", account_id, sender_id)
             return
 
-        cd_hours = max(1, int(acc.get("dm_cooldown_hours") or self.settings.default_dm_cooldown_hours))
+        raw_cd = acc.get("dm_cooldown_hours")
+        cd_hours = self.settings.default_dm_cooldown_hours if raw_cd is None else max(0, int(raw_cd))
         cd_key = ("dm", account_id, sender_id)
-        if not self.cooldowns.is_ready(cd_key, cd_hours * 3600):
+        if cd_hours > 0 and not self.cooldowns.is_ready(cd_key, cd_hours * 3600):
+            rem = int(self.cooldowns.remaining_seconds(cd_key, cd_hours * 3600))
+            logger.info(
+                "Skip DM (acc #%s, from %s): cooldown active (%ds left of %dh window)",
+                account_id,
+                sender_id,
+                rem,
+                cd_hours,
+            )
             return
 
         try:
@@ -474,8 +489,17 @@ class AccountManager:
             async with client.action(sender_id, "typing"):
                 await asyncio.sleep(delay)
                 await client.send_message(sender_id, reply_text)
-            self.cooldowns.mark(cd_key)
+            if cd_hours > 0:
+                self.cooldowns.mark(cd_key)
+            logger.info(
+                "Sent %s DM reply (acc #%s, to %s, cd=%dh): %r",
+                "custom" if custom else "global",
+                account_id,
+                sender_id,
+                cd_hours,
+                reply_text[:60],
+            )
         except FloodWaitError as exc:
             await self.backup.log("#FLOODWAIT_DM", account_id, f"DM {sender_id}: FloodWait {exc.seconds}s")
         except Exception as exc:
-            logger.warning("DM auto-reply error (acc #%s): %s", account_id, exc)
+            logger.warning("DM auto-reply error (acc #%s, to %s): %s", account_id, sender_id, exc)

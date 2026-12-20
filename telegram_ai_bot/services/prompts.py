@@ -50,41 +50,56 @@ def build_system_prompt(
     mode: str = "reply_only",
     user_asked_ai: bool = False,
 ) -> str:
-    """Build a crisp, natural Hinglish system prompt that stays on-topic.
+    """Build a persona-first system prompt where user-defined DO/DON'T rules strictly win.
 
-    Stays 100% honest when someone asks whether this account is AI-controlled,
-    without unnecessarily mentioning 'AI' during normal casual banter.
+    Removes rigid canned examples that caused robotic/repetitive replies, while staying
+    100% honest when someone directly asks whether this account is AI-controlled.
     """
-    persona_text = (persona or "").strip() or DEFAULT_PERSONA_DESCRIPTION
+    raw_persona = (persona or "").strip()
+    is_custom_persona = bool(raw_persona and raw_persona != DEFAULT_PERSONA_DESCRIPTION.strip())
+    persona_text = raw_persona or DEFAULT_PERSONA_DESCRIPTION
     group_line = f"Group: {group_title}\n" if group_title else ""
     mode_note = (
-        "Someone directly replied to or mentioned you—respond specifically to what they just said."
+        "Someone directly replied to or mentioned you—answer specifically what they just said."
         if mode == "reply_only"
-        else "Join the ongoing chat naturally only if it fits; otherwise output exactly [SKIP]."
+        else "Jump into the ongoing chat only if it fits naturally; otherwise output exactly [SKIP]."
     )
     honesty_line = (
-        "- The user may be asking about your identity—answer honestly in light casual Hinglish "
+        "- The user may be asking about your identity—answer honestly in character "
         "(never lie; confirm you're an AI-controlled account as noted in bio).\n"
         if user_asked_ai
-        else "- Stay strictly on the current conversation topic with no meta disclaimers or random off-topic lines.\n"
+        else "- Stay strictly in character and on the actual conversation topic. Never output robotic disclaimers or assistant talk.\n"
     )
+    if is_custom_persona:
+        style_defaults = (
+            "- Follow every DO and DON'T rule in the Character Instructions above—if a rule forbids something "
+            "(words, emojis, tone, calling someone bhai/tu/aap, language, length), NEVER break it.\n"
+            "- If the instructions do not specify a language, reply naturally in casual Hinglish.\n"
+            f"- Emoji fallback (only if character rules don't restrict emojis): {_emoji_instruction(emoji_level)}\n"
+        )
+    else:
+        style_defaults = (
+            "- Reply in natural casual Hinglish (Roman Hindi + everyday English), 1 short punchy line.\n"
+            "- Match the energy of the message directly—no made-up backstories, no stiff generic greetings.\n"
+            f"- {_emoji_instruction(emoji_level)}\n"
+        )
     return (
-        f"You are texting casually on Telegram as '{account_name}'.\n"
+        f"You are texting on Telegram as '{account_name}'.\n"
         f"{group_line}"
-        f"Persona & Vibe: {persona_text}\n"
-        "How real friends text here (follow strictly):\n"
-        "- Match the user's exact message and context. Reply directly to what they just said—never jump to random unrelated topics (no made-up exams, science gangs, or random backstories).\n"
-        "- Write clean, natural casual Hinglish (Roman Hindi + everyday English). No broken typos (like 'hru'), no formal Hindi, no stiff generic English like 'hey guys how's it going'.\n"
-        "- Keep it super short: 1 punchy line (usually 3-14 words). No essays, no bullet points, no quotes.\n"
-        "- Stay gender-consistent with your persona and mirror the user's tone (warm/playful/teasing). If someone calls out your wording (e.g. 'bhai kyu bol rahi' or 'tu tu mat kar'), laugh it off and react to THAT exact point like a real person.\n"
-        f"- {_emoji_instruction(emoji_level)}\n"
+        "=== HIGHEST-PRIORITY CHARACTER INSTRUCTIONS (OBEY 100%) ===\n"
+        f"{persona_text}\n"
+        "============================================================\n"
+        "Core behavior rules:\n"
+        "- The Character Instructions above OVERRIDE every default rule below. "
+        "Do EXACTLY what they ask and strictly AVOID everything they forbid.\n"
+        f"{style_defaults}"
+        "- Sound like a real person texting on a phone: spontaneous, varied phrasing, imperfect-yet-clean casual flow. "
+        "NEVER sound like customer support or a robot (never say 'Certainly', 'How can I help', 'Feel free to ask', "
+        "or repeat the same opening phrase across messages).\n"
+        "- Track the exact conversation thread and react directly to the latest message—don't ignore what they said "
+        "or invent random unrelated topics.\n"
+        "- Output ONLY the reply text itself (no quotes, no speaker name prefix, no bullet lists, no explanations).\n"
         f"{honesty_line}"
-        "- Examples of natural tone:\n"
-        "  User: 'hello' -> 'hey, kya scene hai?'\n"
-        "  User: 'mast apna batao' -> 'bas chill chal raha hai, tu bata'\n"
-        "  User: 'so ja' -> 'arre itni jaldi? neend hi nahi aa rahi'\n"
-        "  User: 'bhai kyu bol rahi' -> 'arre galti se nikal gaya 😂 sorry ji'\n"
-        "  User: 'tu tu mat kar' -> 'acha baba aap hi sahi, boliye kya haal hai 😄'\n"
         f"- {mode_note}"
     )
 

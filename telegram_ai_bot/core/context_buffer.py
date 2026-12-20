@@ -115,6 +115,13 @@ class CooldownTracker:
             return True
         return (ts - last) >= cooldown_seconds
 
+    def remaining_seconds(self, key: Tuple[object, ...], cooldown_seconds: float, now: Optional[float] = None) -> float:
+        ts = now if now is not None else time.time()
+        last = self._last_event.get(key)
+        if last is None:
+            return 0.0
+        return max(0.0, cooldown_seconds - (ts - last))
+
     def mark(self, key: Tuple[object, ...], now: Optional[float] = None) -> None:
         self._last_event[key] = now if now is not None else time.time()
 
@@ -122,6 +129,16 @@ class CooldownTracker:
         for key in list(self._last_event.keys()):
             if key and key[0] == prefix:
                 del self._last_event[key]
+
+    def clear_dm(self, account_id: Optional[int] = None) -> int:
+        """Clear DM cooldown locks (for one account or all accounts) so updated messages trigger immediately."""
+        removed = 0
+        for key in list(self._last_event.keys()):
+            if key and key[0] == "dm":
+                if account_id is None or (len(key) >= 2 and key[1] == account_id):
+                    del self._last_event[key]
+                    removed += 1
+        return removed
 
 
 FlushCallback = Callable[[Tuple[int, int], List[ContextMessage]], Awaitable[None]]

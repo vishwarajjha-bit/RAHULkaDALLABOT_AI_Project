@@ -115,8 +115,13 @@ class TestContextAndLoopGuard(unittest.TestCase):
         cd = CooldownTracker()
         self.assertTrue(cd.is_ready(("dm", 1, 99), 3600, now=100.0))
         cd.mark(("dm", 1, 99), now=100.0)
+        cd.mark(("dm", 2, 99), now=100.0)
         self.assertFalse(cd.is_ready(("dm", 1, 99), 3600, now=1000.0))
-        self.assertTrue(cd.is_ready(("dm", 1, 99), 3600, now=3701.0))
+        self.assertGreater(cd.remaining_seconds(("dm", 1, 99), 3600, now=1000.0), 2000.0)
+        self.assertEqual(cd.clear_dm(1), 1)
+        self.assertTrue(cd.is_ready(("dm", 1, 99), 3600, now=1000.0))
+        self.assertFalse(cd.is_ready(("dm", 2, 99), 3600, now=1000.0))
+        self.assertTrue(cd.is_ready(("dm", 2, 99), 3600, now=3701.0))
 
 
 class TestPromptsAndBotAPI(unittest.TestCase):
@@ -139,11 +144,16 @@ class TestPromptsAndBotAPI(unittest.TestCase):
         self.assertEqual([m["role"] for m in msgs], ["system", "user", "assistant", "user"])
         self.assertEqual(msgs[2]["content"], "hey kya scene hai")
 
-        # Casual banter does NOT prime 'AI' into the system prompt
+        # Casual banter does NOT prime 'AI' into the system prompt and respects custom DO/DON'T rules
+        custom_rules = "Never call anyone bhai. Always reply in 2-5 words. No emojis."
         casual = build_chat_messages(
-            "Bunty", "witty chai lover", [ContextMessage(1, 10, "Asha", "shitt")], my_tg_id=99
+            "Bunty", custom_rules, [ContextMessage(1, 10, "Asha", "shitt")], my_tg_id=99
         )
-        self.assertNotIn("ai-controlled", casual[0]["content"].lower())
+        casual_sys = casual[0]["content"]
+        self.assertNotIn("ai-controlled", casual_sys.lower())
+        self.assertIn("HIGHEST-PRIORITY CHARACTER INSTRUCTIONS", casual_sys)
+        self.assertIn(custom_rules, casual_sys)
+        self.assertNotIn("hey, kya scene hai", casual_sys)
         self.assertFalse(user_asked_about_ai("bhai kya haal hai"))
         self.assertTrue(user_asked_about_ai("tum AI ho kya?"))
         self.assertTrue(contains_ai_self_reference("chill na, main toh sirf AI hoon 😉"))

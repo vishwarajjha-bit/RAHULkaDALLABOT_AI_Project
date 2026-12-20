@@ -380,12 +380,13 @@ class Router:
         state = self.ctx.states.get(user_id, "")
         if state == "set_global_dm":
             await self.ctx.db.set_setting("global_dm_reply", text[:600])
+            self.ctx.accounts.clear_dm_cooldowns()
             self.ctx.clear_state(user_id)
             await self.ctx.bot.send_rich_panel(
                 chat_id,
                 title="Updated",
                 title_html=f"{e.render_html('check')} {to_sans_bold('Global DM Updated')}",
-                body="Global DM Auto-Reply save ho gaya!",
+                body="Global DM Auto-Reply save ho gaya aur DM cooldown reset ho gaya!",
                 rows=[[icon_btn("Dashboard", "dash:home", "home", e, style="success")]],
             )
         elif state == "set_log_channel":

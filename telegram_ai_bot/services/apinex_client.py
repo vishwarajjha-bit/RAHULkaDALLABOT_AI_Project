@@ -92,7 +92,20 @@ class APInexClient:
         for attempt in range(retries + 1):
             try:
                 resp = await client.post(url, json=payload)
-                if resp.status_code in {429, 500, 502, 503, 504} and attempt < retries:
+                if resp.status_code == 429:
+                    retry_after = resp.headers.get("Retry-After", "").strip()
+                    body_preview = resp.text[:250]
+                    # Do not burn extra quota on multi-second RPM caps (e.g., APInex 5 RPM "Retry in 19s")
+                    long_wait = False
+                    if retry_after.isdigit() and int(retry_after) > 5:
+                        long_wait = True
+                    elif "retry in" in body_preview.lower() or "per minute" in body_preview.lower():
+                        long_wait = True
+                    if long_wait or attempt >= retries:
+                        raise APInexError(f"AI API HTTP 429: {body_preview}")
+                    await asyncio.sleep(1.5 * (attempt + 1))
+                    continue
+                if resp.status_code in {500, 502, 503, 504} and attempt < retries:
                     await asyncio.sleep(1.2 * (attempt + 1))
                     continue
                 if resp.status_code >= 400:
@@ -137,8 +150,8 @@ class APInexClient:
         raw = await self.chat_completion(
             messages=messages,
             model=self.model,
-            temperature=0.72,
-            max_tokens=75,
+            temperature=0.8,
+            max_tokens=120,
         )
         cleaned = clean_short_reply(raw)
 
@@ -152,14 +165,14 @@ class APInexClient:
                 {"role": "assistant", "content": cleaned},
                 {
                     "role": "user",
-                    "content": "Respond casually in 1 short Hinglish line to the actual message without off-topic disclaimers.",
+                    "content": "Rewrite that in character without off-topic disclaimers.",
                 },
             ]
             raw_retry = await self.chat_completion(
                 messages=retry_msgs,
                 model=self.model,
-                temperature=0.65,
-                max_tokens=65,
+                temperature=0.72,
+                max_tokens=100,
             )
             retried = clean_short_reply(raw_retry)
             if retried and not contains_ai_self_reference(retried):
