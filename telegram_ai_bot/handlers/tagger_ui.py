@@ -12,9 +12,13 @@ from typing import Any, Dict, List
 
 from config.constants import TAG_TEMPLATES
 from engine.tagger import extract_reply_message_id
-from services.bot_api import build_inline_button as btn
+from services.bot_api import (
+    rich_table,
+    to_sans_bold,
+    to_small_caps,
+)
 from .context import AppContext
-from .keyboards import back_home_kb, format_numpad_display, numpad_kb
+from .keyboards import back_home_kb, format_numpad_display, icon_btn, numpad_kb
 
 
 class TaggerUI:
@@ -23,123 +27,213 @@ class TaggerUI:
 
     # --- Wizard Screens ---
     async def show_account_picker(self, chat_id: int, msg_id: int) -> None:
+        e = self.ctx.emojis
         accounts = await self.ctx.db.list_accounts()
         if not accounts:
-            await self.ctx.bot.edit_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                msg_id,
-                "Pehle kam se kam ek account login karein!",
-                buttons=[[btn("➕ Add Account", "acc:add", style="success")], [btn("🏠 Dashboard", "dash:home")]],
+                title="No Accounts Found",
+                title_html=f"{e.render_html('warn')} {to_sans_bold('No Accounts Found')}",
+                body="Pehle kam se kam ek account login karein!",
+                rows=[
+                    [icon_btn("Add Account", "acc:add", "add", e, style="success")],
+                    [icon_btn("Dashboard", "dash:home", "home", e, style="primary")],
+                ],
+                replace_msg_id=msg_id,
             )
             return
-        kb = [[btn(f"#{a['id']} {a['display_name'][:24]}", f"tag:acc:{a['id']}", style="primary")] for a in accounts[:15]]
-        kb.append([btn("⏰ Active Schedules", "tag:schedules"), btn("🏠 Dashboard", "dash:home")])
-        await self.ctx.bot.edit_message(
+        kb = [
+            [icon_btn(f"#{a['id']} {a['display_name'][:22]}", f"tag:acc:{a['id']}", "online" if a.get("status") == "online" else "accounts", e, style="primary", premium_font=False)]
+            for a in accounts[:15]
+        ]
+        kb.append([
+            icon_btn("Active Schedules", "tag:schedules", "schedule", e, style="primary"),
+            icon_btn("Dashboard", "dash:home", "home", e, style="primary"),
+        ])
+        await self.ctx.bot.send_rich_panel(
             chat_id,
-            msg_id,
-            "<b>Revive & Tag Group — Select Account</b>\n\n"
-            "Kis Telegram ID se group me tagging / conversation starter chalana hai?",
-            buttons=kb,
+            title="Revive & Tag — Select Account",
+            title_html=f"{e.render_html('rocket')} {to_sans_bold('Revive & Tag — Select Account')}",
+            body="Kis Telegram ID se group me tagging / conversation starter chalana hai?",
+            rows=kb,
+            replace_msg_id=msg_id,
         )
 
     async def show_group_picker(self, chat_id: int, msg_id: int, user_id: int, account_id: int, refresh: bool = False) -> None:
-        await self.ctx.bot.edit_message(chat_id, msg_id, "⏳ Groups fetch ho rahe hain...")
+        e = self.ctx.emojis
+        status_msg = await self.ctx.bot.send_rich_panel(
+            chat_id,
+            title="Fetching Groups",
+            title_html=f"{e.render_html('schedule')} {to_sans_bold('Fetching Groups...')}",
+            body="Groups load ho rahe hain...",
+            replace_msg_id=msg_id,
+        )
+        cur_msg_id = int(status_msg["message_id"])
+
+        async def _prog(m: str) -> None:
+            try:
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Scanning Groups",
+                    title_html=f"{e.render_html('schedule')} {to_sans_bold('Scanning Groups...')}",
+                    body=m,
+                    body_html=f"<code>{html.escape(m)}</code>",
+                    replace_msg_id=cur_msg_id,
+                    try_edit=True,
+                )
+            except Exception:
+                pass
+
         try:
             groups = await self.ctx.tagger.scan_groups(
                 account_id,
                 force_refresh=refresh,
-                on_progress=lambda m: self.ctx.bot.edit_message(chat_id, msg_id, f"<code>{html.escape(m)}</code>"),
+                on_progress=_prog,
             )
         except Exception as exc:
-            await self.ctx.bot.edit_message(
-                chat_id, msg_id, f"❌ {html.escape(str(exc))}", buttons=back_home_kb("tag:start")
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="Scan Error",
+                title_html=f"{e.render_html('cancel')} {to_sans_bold('Scan Error')}",
+                body=str(exc),
+                body_html=f"<code>{html.escape(str(exc))}</code>",
+                rows=back_home_kb("tag:start", e),
+                replace_msg_id=cur_msg_id,
             )
             return
         if not groups:
-            await self.ctx.bot.edit_message(
-                chat_id, msg_id, "Is account me koi group nahi mila.", buttons=back_home_kb("tag:start")
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="No Groups Found",
+                title_html=f"{e.render_html('warn')} {to_sans_bold('No Groups Found')}",
+                body="Is account me koi group nahi mila.",
+                rows=back_home_kb("tag:start", e),
+                replace_msg_id=cur_msg_id,
             )
             return
         self.ctx.draft(user_id)["account_id"] = account_id
         kb = [
-            [btn(f"{'👑 ' if g.get('is_admin') else ''}{g['title'][:28]}", f"tag:grp:{g['group_id']}")]
+            [icon_btn(g["title"][:26], f"tag:grp:{g['group_id']}", "crown" if g.get("is_admin") else "group", e, style="success" if g.get("is_admin") else "primary", premium_font=False)]
             for g in groups[:18]
         ]
-        kb.append([btn("🔄 Refresh List", f"tag:grpref:{account_id}"), btn("🔙 Accounts", "tag:start")])
-        await self.ctx.bot.edit_message(
+        kb.append([
+            icon_btn("Refresh List", f"tag:grpref:{account_id}", "refresh", e, style="primary"),
+            icon_btn("Accounts", "tag:start", "back", e, style="primary"),
+        ])
+        await self.ctx.bot.send_rich_panel(
             chat_id,
-            msg_id,
-            f"<b>Select Target Group ({len(groups)} found)</b>\n"
-            "<i>(👑 = Admin group; cached list instant khulti hai.)</i>",
-            buttons=kb,
+            title=f"Select Target Group ({len(groups)})",
+            title_html=f"{e.render_html('group')} {to_sans_bold(f'Select Target Group ({len(groups)})')}",
+            quote="Green / Crown groups = Admin privileges active. Cached list instant khulti hai.",
+            rows=kb,
+            replace_msg_id=cur_msg_id,
         )
 
     async def show_message_mode(self, chat_id: int, msg_id: int) -> None:
+        e = self.ctx.emojis
         kb = [
-            [btn("✨ AI Auto-Gen (APInex Quirky)", "tag:mode:ai_autogen", style="success")],
-            [btn("🎲 Dynamic 100+ Hinglish", "tag:mode:dynamic", style="primary"), btn("✍️ Custom Text", "tag:mode:custom")],
-            [btn("🌅 Good Morning", "tag:tpl:gm"), btn("🌙 Good Night", "tag:tpl:gn")],
-            [btn("🎂 Happy Birthday", "tag:tpl:hbd"), btn("📢 Announcement", "tag:tpl:ann")],
-            [btn("🖼️ Media + Caption", "tag:mode:media", style="primary")],
-            [btn("🔙 Back", "tag:start"), btn("🏠 Dashboard", "dash:home")],
+            [icon_btn("AI Auto-Gen (APInex)", "tag:mode:ai_autogen", "spark", e, style="success")],
+            [
+                icon_btn("Dynamic 100+", "tag:mode:dynamic", "fire", e, style="primary"),
+                icon_btn("Custom Text", "tag:mode:custom", "dm", e, style="primary"),
+            ],
+            [
+                icon_btn("Good Morning", "tag:tpl:gm", "star", e, style="primary"),
+                icon_btn("Good Night", "tag:tpl:gn", "gem", e, style="primary"),
+            ],
+            [
+                icon_btn("Happy Birthday", "tag:tpl:hbd", "gift", e, style="primary"),
+                icon_btn("Announcement", "tag:tpl:ann", "bell", e, style="primary"),
+            ],
+            [icon_btn("Media + Caption", "tag:mode:media", "media", e, style="primary")],
+            [
+                icon_btn("Back", "tag:start", "back", e, style="primary"),
+                icon_btn("Dashboard", "dash:home", "home", e, style="primary"),
+            ],
         ]
-        await self.ctx.bot.edit_message(
+        await self.ctx.bot.send_rich_panel(
             chat_id,
-            msg_id,
-            "<b>Choose Message Mode</b>\n\n"
-            "• <b>AI Auto-Gen</b>: APInex fresh chulbule Hinglish lines banayega!\n"
-            "• <b>Dynamic 100+</b>: Purane bot ki 100+ VC/Group lines\n"
-            "• <b>Custom / Templates / Media</b>: Apna message ya Photo/Video/GIF",
-            buttons=kb,
+            title="Choose Message Mode",
+            title_html=f"{e.render_html('chat')} {to_sans_bold('Choose Message Mode')}",
+            body="AI Auto-Gen fresh chulbule Hinglish lines banayega, ya Dynamic 100+ / Custom / Templates / Media choose karein.",
+            rows=kb,
+            replace_msg_id=msg_id,
         )
 
     async def show_target_picker(self, chat_id: int, msg_id: int) -> None:
+        e = self.ctx.emojis
         kb = [
-            [btn("🟢 Active Today (Recommended)", "tag:tgt:active", style="success")],
-            [btn("🌐 All Members", "tag:tgt:all"), btn("😴 Zombies / Inactive", "tag:tgt:zombies")],
-            [btn("📇 Contacts Only", "tag:tgt:contacts"), btn("👑 Admins Only", "tag:tgt:admins")],
-            [btn("🔙 Modes", "tag:back_modes"), btn("🏠 Dashboard", "dash:home")],
+            [icon_btn("Active Today (Best)", "tag:tgt:active", "online", e, style="success")],
+            [
+                icon_btn("All Members", "tag:tgt:all", "accounts", e, style="primary"),
+                icon_btn("Zombies / Inactive", "tag:tgt:zombies", "wolf", e, style="primary"),
+            ],
+            [
+                icon_btn("Contacts Only", "tag:tgt:contacts", "dm", e, style="primary"),
+                icon_btn("Admins Only", "tag:tgt:admins", "crown", e, style="primary"),
+            ],
+            [
+                icon_btn("Modes", "tag:back_modes", "back", e, style="primary"),
+                icon_btn("Dashboard", "dash:home", "home", e, style="primary"),
+            ],
         ]
-        await self.ctx.bot.edit_message(
+        await self.ctx.bot.send_rich_panel(
             chat_id,
-            msg_id,
-            "<b>Target Members Filter</b>\nBots, deleted accounts aur anonymous admins auto-skip hote hain.",
-            buttons=kb,
+            title="Target Members Filter",
+            title_html=f"{e.render_html('target')} {to_sans_bold('Target Members Filter')}",
+            quote="Bots, deleted accounts aur anonymous admins auto-skip hote hain.",
+            rows=kb,
+            replace_msg_id=msg_id,
         )
 
     async def show_speed_picker(self, chat_id: int, msg_id: int) -> None:
+        e = self.ctx.emojis
         kb = [
-            [btn("🐢 Slow & Safe (1.5s–6s)", "tag:spd:slow", style="success")],
-            [btn("⚡ Medium (0.8s–3s)", "tag:spd:medium", style="primary")],
-            [btn("🚀 Fast (0.5s–1.5s)", "tag:spd:fast", style="danger")],
-            [btn("🔙 Target", "tag:back_tgt")],
+            [icon_btn("Slow & Safe (1.5s–6s)", "tag:spd:slow", "turtle", e, style="success")],
+            [icon_btn("Medium (0.8s–3s)", "tag:spd:medium", "bolt", e, style="primary")],
+            [icon_btn("Fast (0.5s–1.5s)", "tag:spd:fast", "rocket", e, style="danger")],
+            [icon_btn("Target", "tag:back_tgt", "back", e, style="primary"), icon_btn("Dashboard", "dash:home", "home", e, style="primary")],
         ]
-        await self.ctx.bot.edit_message(
+        await self.ctx.bot.send_rich_panel(
             chat_id,
-            msg_id,
-            "<b>Anti-Ban Smart Delay Speed</b>\nHar tag se pehle live <i>typing...</i> status dikhta hai.",
-            buttons=kb,
+            title="Anti-Ban Smart Delay",
+            title_html=f"{e.render_html('speed')} {to_sans_bold('Anti-Ban Smart Delay')}",
+            quote="Har tag se pehle live typing... status dikhta hai.",
+            rows=kb,
+            replace_msg_id=msg_id,
         )
 
     async def show_batch_picker(self, chat_id: int, msg_id: int, user_id: int) -> None:
+        e = self.ctx.emojis
         d = self.ctx.draft(user_id)
         em = bool(d.get("emoji_mode", False))
         kb = [
-            [btn(f"👻 Emoji Ghost Mode: {'ON' if em else 'OFF'}", "tag:toggle_emoji", style="success" if em else "primary")],
-            [btn("⚠️ 1 ID (High Risk)", "tag:batch:1", style="danger"), btn("🛡️ 3 IDs (Safe)", "tag:batch:3", style="success")],
-            [btn("🔥 5 IDs (Best)", "tag:batch:5", style="success"), btn("⚡ 8 IDs", "tag:batch:8", style="primary")],
-            [btn("🚀 10 IDs", "tag:batch:10", style="success"), btn("🔢 Custom Batch", "tag:batch:custom")],
-            [btn("🔙 Speed", "tag:back_spd")],
+            [icon_btn(f"Emoji Ghost Mode: {'ON' if em else 'OFF'}", "tag:toggle_emoji", "ghost", e, style="success" if em else "primary")],
+            [
+                icon_btn("1 ID (Risky)", "tag:batch:1", "warn", e, style="danger"),
+                icon_btn("3 IDs (Safe)", "tag:batch:3", "admin", e, style="success"),
+            ],
+            [
+                icon_btn("5 IDs (Best)", "tag:batch:5", "fire", e, style="success"),
+                icon_btn("8 IDs", "tag:batch:8", "bolt", e, style="primary"),
+            ],
+            [
+                icon_btn("10 IDs", "tag:batch:10", "rocket", e, style="success"),
+                icon_btn("Custom Batch", "tag:batch:custom", "stats", e, style="primary"),
+            ],
+            [icon_btn("Speed", "tag:back_spd", "back", e, style="primary"), icon_btn("Dashboard", "dash:home", "home", e, style="primary")],
         ]
-        await self.ctx.bot.edit_message(
+        await self.ctx.bot.send_rich_panel(
             chat_id,
-            msg_id,
-            "<b>Multi-Tagging Batch Size</b>\n"
-            "Ek message me multiple IDs tag karne se FloodWait risk kam hota hai.",
-            buttons=kb,
+            title="Multi-Tagging Batch Size",
+            title_html=f"{e.render_html('stats')} {to_sans_bold('Multi-Tagging Batch Size')}",
+            quote="Ek message me multiple IDs tag karne se FloodWait risk kam hota hai.",
+            rows=kb,
+            replace_msg_id=msg_id,
         )
 
     async def show_confirm(self, chat_id: int, msg_id: int, user_id: int) -> None:
+        e = self.ctx.emojis
         d = self.ctx.draft(user_id)
         pin_on = bool(d.get("auto_pin", False))
         del_m = int(d.get("auto_delete_mins", 0))
@@ -148,55 +242,85 @@ class TaggerUI:
         preview = (
             "AI Auto-Gen (APInex)"
             if d.get("msg_mode") == "ai_autogen"
-            else ("Dynamic 100+ Lines" if d.get("msg_mode") == "dynamic" else html.escape(str(d.get("message", ""))[:80]))
+            else ("Dynamic 100+ Lines" if d.get("msg_mode") == "dynamic" else str(d.get("message", ""))[:50])
         )
-        text = (
-            "<b>Confirm Group Revival / Tagging</b>\n\n"
-            f"• Account: <b>#{d.get('account_id')}</b>\n"
-            f"• Group: <b>{html.escape(str(d.get('group_title', '')))}</b>\n"
-            f"• Mode: <b>{preview}</b>\n"
-            f"• Target: <b>{str(d.get('target_type', 'active')).upper()}</b> | Limit: <b>{d.get('limit', 50)}</b>\n"
-            f"• Speed: <b>{str(d.get('speed', 'slow')).upper()}</b> | Batch: <b>{d.get('batch_size', 5)}</b>\n"
-            f"• Emoji Mode: <b>{'ON 👻' if d.get('emoji_mode') else 'OFF'}</b>\n"
-            f"• Auto-Pin: <b>{'ON' if pin_on else 'OFF'}</b> | Auto-Delete: <b>{f'{del_m}m' if del_m else 'OFF'}</b>\n"
-            f"• Reply-to-Post: <b>{f'#{rep_id}' if rep_id else 'None'}</b>\n"
-            f"• Reply-Only AI After Tag: <b>{'ON' if reply_ai else 'OFF'}</b>"
+        tbl = rich_table(
+            headers=[to_small_caps("Setting"), to_small_caps("Value")],
+            rows=[
+                ((f"{e.get_unicode('accounts')} {to_small_caps('Account')}", f"{e.render_html('accounts')} {to_small_caps('Account')}"), f"#{d.get('account_id')}"),
+                ((f"{e.get_unicode('group')} {to_small_caps('Group')}", f"{e.render_html('group')} {to_small_caps('Group')}"), (str(d.get("group_title", ""))[:24], html.escape(str(d.get("group_title", ""))[:24]))),
+                ((f"{e.get_unicode('spark')} {to_small_caps('Mode')}", f"{e.render_html('spark')} {to_small_caps('Mode')}"), (preview, html.escape(preview))),
+                ((f"{e.get_unicode('target')} {to_small_caps('Target / Limit')}", f"{e.render_html('target')} {to_small_caps('Target / Limit')}"), f"{str(d.get('target_type', 'active')).upper()} / {d.get('limit', 50)}"),
+                ((f"{e.get_unicode('speed')} {to_small_caps('Speed / Batch')}", f"{e.render_html('speed')} {to_small_caps('Speed / Batch')}"), f"{str(d.get('speed', 'slow')).upper()} / {d.get('batch_size', 5)}"),
+                ((f"{e.get_unicode('ghost')} {to_small_caps('Emoji Ghost')}", f"{e.render_html('ghost')} {to_small_caps('Emoji Ghost')}"), "ON" if d.get("emoji_mode") else "OFF"),
+                ((f"{e.get_unicode('pin')} {to_small_caps('Pin / Auto-Del')}", f"{e.render_html('pin')} {to_small_caps('Pin / Auto-Del')}"), f"{'ON' if pin_on else 'OFF'} / {f'{del_m}m' if del_m else 'OFF'}"),
+                ((f"{e.get_unicode('link')} {to_small_caps('Reply-to-Post')}", f"{e.render_html('link')} {to_small_caps('Reply-to-Post')}"), f"#{rep_id}" if rep_id else "None"),
+                ((f"{e.get_unicode('brand')} {to_small_caps('Reply-Only AI')}", f"{e.render_html('brand')} {to_small_caps('Reply-Only AI')}"), "ON" if reply_ai else "OFF"),
+            ],
         )
         kb = [
             [
-                btn(f"📌 Auto-Pin: {'ON' if pin_on else 'OFF'}", "tag:tgl_pin", style="success" if pin_on else "primary"),
-                btn(f"🗑️ Auto-Del: {f'{del_m}m' if del_m else 'OFF'}", "tag:tgl_del", style="success" if del_m else "primary"),
+                icon_btn(f"Auto-Pin: {'ON' if pin_on else 'OFF'}", "tag:tgl_pin", "pin", e, style="success" if pin_on else "primary"),
+                icon_btn(f"Auto-Del: {f'{del_m}m' if del_m else 'OFF'}", "tag:tgl_del", "trash", e, style="success" if del_m else "primary"),
             ],
             [
-                btn(f"🤖 Reply-AI: {'ON' if reply_ai else 'OFF'}", "tag:tgl_ai", style="success" if reply_ai else "danger"),
-                btn("💬 Reply Post Link", "tag:set_reply"),
+                icon_btn(f"Reply-AI: {'ON' if reply_ai else 'OFF'}", "tag:tgl_ai", "brand", e, style="success" if reply_ai else "danger"),
+                icon_btn("Reply Post Link", "tag:set_reply", "link", e, style="primary"),
             ],
-            [btn("✅ Start Tagging Now", "tag:run_now", style="success")],
-            [btn("⏰ Schedule Later", "tag:sch_pad", style="primary"), btn("❌ Cancel", "dash:home", style="danger")],
+            [icon_btn("Start Tagging Now", "tag:run_now", "rocket", e, style="success")],
+            [
+                icon_btn("Schedule Later", "tag:sch_pad", "schedule", e, style="primary"),
+                icon_btn("Cancel", "dash:home", "cancel", e, style="danger"),
+            ],
         ]
-        await self.ctx.bot.edit_message(chat_id, msg_id, text, buttons=kb)
+        await self.ctx.bot.send_rich_panel(
+            chat_id,
+            title="Confirm Group Revival",
+            title_html=f"{e.render_html('check')} {to_sans_bold('Confirm Group Revival')}",
+            table=tbl,
+            rows=kb,
+            replace_msg_id=msg_id,
+        )
 
     async def show_schedules(self, chat_id: int, msg_id: int) -> None:
+        e = self.ctx.emojis
         items = await self.ctx.db.list_pending_schedules()
         if not items:
-            await self.ctx.bot.edit_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                msg_id,
-                "<b>Active Scheduled Tagging</b>\n\nKoi pending schedule nahi hai.",
-                buttons=[[btn("➕ Create Tagging Task", "tag:start", style="success")], [btn("🏠 Dashboard", "dash:home")]],
+                title="Active Scheduled Tagging",
+                title_html=f"{e.render_html('schedule')} {to_sans_bold('Active Scheduled Tagging')}",
+                body="Koi pending schedule nahi hai.",
+                rows=[
+                    [icon_btn("Create Tagging Task", "tag:start", "add", e, style="success")],
+                    [icon_btn("Dashboard", "dash:home", "home", e, style="primary")],
+                ],
+                replace_msg_id=msg_id,
             )
             return
         kb: List[List[Dict[str, Any]]] = []
-        lines = ["<b>Active Scheduled Tagging</b>", ""]
+        table_rows = []
         for s in items[:12]:
             mins = max(0, int((float(s["run_at"]) - time.time()) / 60))
-            lines.append(f"• <code>{s['id']}</code> — {html.escape(str(s['group_title']))} (in <b>{mins}m</b>)")
+            table_rows.append((
+                (str(s["id"]), f"{e.render_html('schedule')} <code>{html.escape(str(s['id']))}</code>"),
+                (str(s["group_title"])[:20], html.escape(str(s["group_title"])[:20])),
+                (f"{mins}m", f"<b>{mins}m</b>"),
+            ))
             kb.append([
-                btn(f"+10m ({s['id'][-4:]})", f"tag:schext:{s['id']}", style="primary"),
-                btn(f"Cancel ({s['id'][-4:]})", f"tag:schdel:{s['id']}", style="danger"),
+                icon_btn(f"+10m ({s['id'][-4:]})", f"tag:schext:{s['id']}", "schedule", e, style="primary"),
+                icon_btn(f"Cancel ({s['id'][-4:]})", f"tag:schdel:{s['id']}", "cancel", e, style="danger"),
             ])
-        kb.append([btn("🏠 Dashboard", "dash:home")])
-        await self.ctx.bot.edit_message(chat_id, msg_id, "\n".join(lines), buttons=kb)
+        kb.append([icon_btn("Dashboard", "dash:home", "home", e, style="primary")])
+        tbl = rich_table([to_small_caps("ID"), to_small_caps("Group"), to_small_caps("In")], table_rows)
+        await self.ctx.bot.send_rich_panel(
+            chat_id,
+            title="Active Scheduled Tagging",
+            title_html=f"{e.render_html('schedule')} {to_sans_bold('Active Scheduled Tagging')}",
+            table=tbl,
+            rows=kb,
+            replace_msg_id=msg_id,
+        )
 
     # --- Callback Routing ---
     async def handle_callback(self, cb_id: str, user_id: int, chat_id: int, msg_id: int, data: str) -> bool:
@@ -210,6 +334,7 @@ class TaggerUI:
             await self._handle_pad(cb_id, user_id, chat_id, msg_id, data)
             return True
 
+        e = self.ctx.emojis
         parts = data.split(":")
         act = parts[1]
         d = self.ctx.draft(user_id)
@@ -259,27 +384,35 @@ class TaggerUI:
             elif mode == "ai_autogen":
                 d.pop("media_path", None)
                 self.ctx.states[user_id] = "tag_topic_hint"
-                await self.ctx.bot.edit_message(
+                await self.ctx.bot.send_rich_panel(
                     chat_id,
-                    msg_id,
-                    "<b>AI Auto-Gen Tag Lines (APInex)</b>\n\n"
-                    "Koi optional topic/vibe hint bhejein (e.g. <i>chai, late night gossip, weekend</i>)\n"
-                    "ya <code>SKIP</code> bhejein random chulbule lines ke liye.",
-                    buttons=back_home_kb("tag:back_modes"),
+                    title="AI Auto-Gen Tag Lines",
+                    title_html=f"{e.render_html('spark')} {to_sans_bold('AI Auto-Gen Tag Lines (APInex)')}",
+                    body="Koi optional topic/vibe hint bhejein (e.g. chai, late night gossip, weekend) ya SKIP likhein.",
+                    body_html="Koi optional topic/vibe hint bhejein (e.g. <i>chai, late night gossip, weekend</i>)<br>ya <code>SKIP</code> bhejein random chulbule lines ke liye.",
+                    rows=back_home_kb("tag:back_modes", e),
+                    replace_msg_id=msg_id,
                 )
             elif mode == "custom":
                 d.pop("media_path", None)
                 self.ctx.states[user_id] = "tag_custom_msg"
-                await self.ctx.bot.edit_message(
-                    chat_id, msg_id, "✍️ Apna custom Hinglish tag message bhejein:", buttons=back_home_kb("tag:back_modes")
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Custom Tag Message",
+                    title_html=f"{e.render_html('dm')} {to_sans_bold('Custom Tag Message')}",
+                    body="Apna custom Hinglish tag message bhejein:",
+                    rows=back_home_kb("tag:back_modes", e),
+                    replace_msg_id=msg_id,
                 )
             elif mode == "media":
                 self.ctx.states[user_id] = "tag_media"
-                await self.ctx.bot.edit_message(
+                await self.ctx.bot.send_rich_panel(
                     chat_id,
-                    msg_id,
-                    "🖼️ Koi bhi <b>Photo, Video, ya GIF</b> caption ke saath yahan bhejein:",
-                    buttons=back_home_kb("tag:back_modes"),
+                    title="Media + Caption",
+                    title_html=f"{e.render_html('media')} {to_sans_bold('Media + Caption')}",
+                    body="Koi bhi Photo, Video, ya GIF caption ke saath yahan bhejein:",
+                    rows=back_home_kb("tag:back_modes", e),
+                    replace_msg_id=msg_id,
                 )
         elif act == "tgt":
             d["target_type"] = parts[2]
@@ -297,21 +430,27 @@ class TaggerUI:
             if parts[2] == "custom":
                 d["pad_buf"] = ""
                 await self.ctx.bot.answer_callback(cb_id)
-                await self.ctx.bot.edit_message(
+                await self.ctx.bot.send_rich_panel(
                     chat_id,
-                    msg_id,
-                    f"<b>Custom Batch Size (1–25)</b>\nValue: <code>{format_numpad_display('')}</code>",
-                    buttons=numpad_kb("tagbat", "tag:back_spd"),
+                    title="Custom Batch Size (1–25)",
+                    title_html=f"{e.render_html('stats')} {to_sans_bold('Custom Batch Size (1–25)')}",
+                    body=f"Value: {format_numpad_display('')}",
+                    body_html=f"Value: <code>{format_numpad_display('')}</code>",
+                    rows=numpad_kb("tagbat", "tag:back_spd", e),
+                    replace_msg_id=msg_id,
                 )
             else:
                 d["batch_size"] = int(parts[2])
                 d["pad_buf"] = ""
                 await self.ctx.bot.answer_callback(cb_id, f"Batch: {d['batch_size']}")
-                await self.ctx.bot.edit_message(
+                await self.ctx.bot.send_rich_panel(
                     chat_id,
-                    msg_id,
-                    f"<b>Total Members Limit (1–2000)</b>\nLimit: <code>{format_numpad_display('')}</code>",
-                    buttons=numpad_kb("taglim", "tag:back_spd"),
+                    title="Total Members Limit (1–2000)",
+                    title_html=f"{e.render_html('target')} {to_sans_bold('Total Members Limit (1–2000)')}",
+                    body=f"Limit: {format_numpad_display('')}",
+                    body_html=f"Limit: <code>{format_numpad_display('')}</code>",
+                    rows=numpad_kb("taglim", "tag:back_spd", e),
+                    replace_msg_id=msg_id,
                 )
         elif act == "tgl_pin":
             d["auto_pin"] = not bool(d.get("auto_pin", False))
@@ -329,11 +468,14 @@ class TaggerUI:
         elif act == "set_reply":
             self.ctx.states[user_id] = "tag_reply_link"
             await self.ctx.bot.answer_callback(cb_id)
-            await self.ctx.bot.edit_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                msg_id,
-                "Jis message pe reply karwana ho uska Telegram link ya message ID bhejein (<code>CLEAR</code> to remove):",
-                buttons=back_home_kb("tag:back_confirm"),
+                title="Reply-to-Post Link",
+                title_html=f"{e.render_html('link')} {to_sans_bold('Reply-to-Post Link')}",
+                body="Jis message pe reply karwana ho uska Telegram link ya message ID bhejein (CLEAR to remove):",
+                body_html="Jis message pe reply karwana ho uska Telegram link ya message ID bhejein (<code>CLEAR</code> to remove):",
+                rows=back_home_kb("tag:back_confirm", e),
+                replace_msg_id=msg_id,
             )
         elif act == "back_confirm":
             self.ctx.clear_state(user_id)
@@ -343,24 +485,29 @@ class TaggerUI:
             await self.ctx.bot.answer_callback(cb_id, "Campaign started!")
             job_id = uuid.uuid4().hex[:10]
             payload = dict(d)
-            await self.ctx.bot.edit_message(
+            sent = await self.ctx.bot.send_rich_panel(
                 chat_id,
-                msg_id,
-                "🚀 <b>Tagging Shuru Ho Gayi!</b>",
-                buttons=[[btn("🛑 STOP TAGGING", f"tag:stop:{job_id}", style="danger")]],
+                title="Tagging Started!",
+                title_html=f"{e.render_html('rocket')} {to_sans_bold('Tagging Shuru Ho Gayi!')}",
+                body="Members scan & tag ho rahe hain...",
+                rows=[[icon_btn("STOP TAGGING", f"tag:stop:{job_id}", "stop", e, style="danger")]],
+                replace_msg_id=msg_id,
             )
-            asyncio.create_task(self._run_with_ui(job_id, user_id, chat_id, msg_id, payload))
+            asyncio.create_task(self._run_with_ui(job_id, user_id, chat_id, int(sent["message_id"]), payload))
         elif act == "stop":
             self.ctx.tagger.stop_job(parts[2])
             await self.ctx.bot.answer_callback(cb_id, "Stop request sent!", show_alert=True)
         elif act == "sch_pad":
             d["pad_buf"] = ""
             await self.ctx.bot.answer_callback(cb_id)
-            await self.ctx.bot.edit_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                msg_id,
-                f"<b>Schedule Delay (Minutes)</b>\nMinutes: <code>{format_numpad_display('')}</code>",
-                buttons=numpad_kb("tagsch", "tag:back_confirm"),
+                title="Schedule Delay (Minutes)",
+                title_html=f"{e.render_html('schedule')} {to_sans_bold('Schedule Delay (Minutes)')}",
+                body=f"Minutes: {format_numpad_display('')}",
+                body_html=f"Minutes: <code>{format_numpad_display('')}</code>",
+                rows=numpad_kb("tagsch", "tag:back_confirm", e),
+                replace_msg_id=msg_id,
             )
         elif act == "schedules":
             await self.ctx.bot.answer_callback(cb_id)
@@ -382,13 +529,20 @@ class TaggerUI:
         return True
 
     async def _run_with_ui(self, job_id: str, user_id: int, chat_id: int, msg_id: int, payload: Dict[str, Any]) -> None:
+        e = self.ctx.emojis
+        stop_rows = [[icon_btn("STOP TAGGING", f"tag:stop:{job_id}", "stop", e, style="danger")]]
+
         async def _progress(text: str) -> None:
             try:
-                await self.ctx.bot.edit_message(
+                await self.ctx.bot.send_rich_panel(
                     chat_id,
-                    msg_id,
-                    f"<b>Live Tagging Progress</b>\n\n<code>{html.escape(text)}</code>",
-                    buttons=[[btn("🛑 STOP TAGGING", f"tag:stop:{job_id}", style="danger")]],
+                    title="Live Tagging Progress",
+                    title_html=f"{e.render_html('fire')} {to_sans_bold('Live Tagging Progress')}",
+                    body=text,
+                    body_html=f"<code>{html.escape(text)}</code>",
+                    rows=stop_rows,
+                    replace_msg_id=msg_id,
+                    try_edit=True,
                 )
             except Exception:
                 pass
@@ -405,26 +559,53 @@ class TaggerUI:
                 on_progress=_progress,
             )
             if res.get("error"):
-                await self.ctx.bot.edit_message(chat_id, msg_id, f"❌ {html.escape(str(res['error']))}", buttons=back_home_kb())
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Tagging Error",
+                    title_html=f"{e.render_html('cancel')} {to_sans_bold('Tagging Error')}",
+                    body=str(res["error"]),
+                    body_html=f"<code>{html.escape(str(res['error']))}</code>",
+                    rows=back_home_kb("dash:home", e),
+                    replace_msg_id=msg_id,
+                )
             else:
                 state_lbl = "Stopped" if res.get("stopped") else "Complete"
                 ai_note = (
-                    "\n\nReply-Only AI listening active hai — ab koi bhi reply karega to ID chulbula Hinglish jawab degi!"
+                    "Reply-Only AI listening active hai — ab koi bhi reply karega to ID chulbula Hinglish jawab degi!"
                     if payload.get("auto_reply_only", True)
                     else ""
                 )
-                await self.ctx.bot.edit_message(
+                tbl = rich_table(
+                    headers=[to_small_caps("Result"), to_small_caps("Value")],
+                    rows=[
+                        ((f"{e.get_unicode('check')} {to_small_caps('Status')}", f"{e.render_html('check')} {to_small_caps('Status')}"), state_lbl),
+                        ((f"{e.get_unicode('accounts')} {to_small_caps('Tagged')}", f"{e.render_html('accounts')} {to_small_caps('Tagged')}"), f"{res['tagged']} / {res.get('total', res['tagged'])}"),
+                    ],
+                )
+                await self.ctx.bot.send_rich_panel(
                     chat_id,
-                    msg_id,
-                    f"✅ <b>Tagging {state_lbl}!</b>\nTagged: <b>{res['tagged']}/{res.get('total', res['tagged'])}</b>{ai_note}",
-                    buttons=[[btn("🏠 Dashboard", "dash:home", style="success")]],
+                    title=f"Tagging {state_lbl}!",
+                    title_html=f"{e.render_html('check')} {to_sans_bold(f'Tagging {state_lbl}!')}",
+                    table=tbl,
+                    quote=ai_note,
+                    rows=[[icon_btn("Dashboard", "dash:home", "home", e, style="success")]],
+                    replace_msg_id=msg_id,
                 )
                 if not res.get("stopped") and self.ctx.emojis.done_sticker_id:
                     await self.ctx.bot.send_sticker(chat_id, self.ctx.emojis.done_sticker_id)
         except Exception as exc:
-            await self.ctx.bot.edit_message(chat_id, msg_id, f"❌ Tagging Error: <code>{html.escape(str(exc))}</code>", buttons=back_home_kb())
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="Tagging Error",
+                title_html=f"{e.render_html('cancel')} {to_sans_bold('Tagging Error')}",
+                body=str(exc),
+                body_html=f"<code>{html.escape(str(exc))}</code>",
+                rows=back_home_kb("dash:home", e),
+                replace_msg_id=msg_id,
+            )
 
     async def _handle_pad(self, cb_id: str, user_id: int, chat_id: int, msg_id: int, data: str) -> None:
+        e = self.ctx.emojis
         prefix, key = data.split(":")
         d = self.ctx.draft(user_id)
         buf = str(d.get("pad_buf", ""))
@@ -443,11 +624,14 @@ class TaggerUI:
                 d["batch_size"] = val
                 d["pad_buf"] = ""
                 await self.ctx.bot.answer_callback(cb_id)
-                await self.ctx.bot.edit_message(
+                await self.ctx.bot.send_rich_panel(
                     chat_id,
-                    msg_id,
-                    f"<b>Total Members Limit (1–2000)</b>\nLimit: <code>{format_numpad_display('')}</code>",
-                    buttons=numpad_kb("taglim", "tag:back_spd"),
+                    title="Total Members Limit (1–2000)",
+                    title_html=f"{e.render_html('target')} {to_sans_bold('Total Members Limit (1–2000)')}",
+                    body=f"Limit: {format_numpad_display('')}",
+                    body_html=f"Limit: <code>{format_numpad_display('')}</code>",
+                    rows=numpad_kb("taglim", "tag:back_spd", e),
+                    replace_msg_id=msg_id,
                 )
                 return
             if prefix == "taglim":
@@ -486,11 +670,17 @@ class TaggerUI:
                     "created_by": user_id,
                 })
                 await self.ctx.bot.answer_callback(cb_id, "Scheduled!")
-                await self.ctx.bot.edit_message(
+                await self.ctx.bot.send_rich_panel(
                     chat_id,
-                    msg_id,
-                    f"⏰ <b>Tagging Scheduled!</b>\nID: <code>{sid}</code> — starts in <b>{val} min(s)</b>.",
-                    buttons=[[btn("⏰ View Schedules", "tag:schedules"), btn("🏠 Dashboard", "dash:home")]],
+                    title="Tagging Scheduled!",
+                    title_html=f"{e.render_html('schedule')} {to_sans_bold('Tagging Scheduled!')}",
+                    body=f"ID: {sid} — starts in {val} min(s).",
+                    body_html=f"ID: <code>{sid}</code> — starts in <b>{val} min(s)</b>.",
+                    rows=[
+                        [icon_btn("View Schedules", "tag:schedules", "schedule", e, style="success")],
+                        [icon_btn("Dashboard", "dash:home", "home", e, style="primary")],
+                    ],
+                    replace_msg_id=msg_id,
                 )
                 return
         else:
@@ -499,13 +689,22 @@ class TaggerUI:
 
         d["pad_buf"] = buf
         title = {"tagbat": "Custom Batch Size (1–25)", "taglim": "Total Members Limit (1–2000)", "tagsch": "Schedule Delay (Minutes)"}[prefix]
+        cancel_cb = "tag:back_confirm" if prefix == "tagsch" else "tag:back_spd"
         await self.ctx.bot.answer_callback(cb_id)
-        await self.ctx.bot.edit_message(
-            chat_id, msg_id, f"<b>{title}</b>\nValue: <code>{format_numpad_display(buf)}</code>", buttons=numpad_kb(prefix, "tag:back_spd")
+        await self.ctx.bot.send_rich_panel(
+            chat_id,
+            title=title,
+            title_html=f"{e.render_html('stats')} {to_sans_bold(title)}",
+            body=f"Value: {format_numpad_display(buf)}",
+            body_html=f"Value: <code>{format_numpad_display(buf)}</code>",
+            rows=numpad_kb(prefix, cancel_cb, e),
+            replace_msg_id=msg_id,
+            try_edit=True,
         )
 
     # --- Text & Media Input Routing ---
     async def handle_message(self, user_id: int, chat_id: int, message: Dict[str, Any]) -> bool:
+        e = self.ctx.emojis
         state = self.ctx.states.get(user_id, "")
         text = str(message.get("text") or message.get("caption") or "").strip()
         d = self.ctx.draft(user_id)
@@ -513,14 +712,14 @@ class TaggerUI:
         if state == "tag_topic_hint":
             d["topic_hint"] = "" if text.upper() == "SKIP" else text[:120]
             self.ctx.clear_state(user_id)
-            sent = await self.ctx.bot.send_message(chat_id, "✅ Hint saved!")
+            sent = await self.ctx.bot.send_rich_panel(chat_id, title="Hint Saved", title_html=f"{e.render_html('check')} {to_sans_bold('Hint Saved')}")
             await self.show_target_picker(chat_id, int(sent["message_id"]))
             return True
 
         if state == "tag_custom_msg":
             d["message"] = text[:1000]
             self.ctx.clear_state(user_id)
-            sent = await self.ctx.bot.send_message(chat_id, "✅ Message saved!")
+            sent = await self.ctx.bot.send_rich_panel(chat_id, title="Message Saved", title_html=f"{e.render_html('check')} {to_sans_bold('Message Saved')}")
             await self.show_target_picker(chat_id, int(sent["message_id"]))
             return True
 
@@ -537,14 +736,20 @@ class TaggerUI:
                 file_id = message["animation"]["file_id"]
                 ext = ".mp4"
             if not file_id:
-                await self.ctx.bot.send_message(chat_id, "⚠️ Photo, Video, ya GIF bhejein!")
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Media Required",
+                    title_html=f"{e.render_html('warn')} {to_sans_bold('Media Required')}",
+                    body="Photo, Video, ya GIF bhejein!",
+                    rows=back_home_kb("tag:back_modes", e),
+                )
                 return True
             dest = Path(tempfile.gettempdir()) / f"tg_tag_{uuid.uuid4().hex[:8]}{ext}"
             await self.ctx.bot.download_file(file_id, str(dest))
             d["media_path"] = str(dest)
             d["message"] = text or "Suno sab!"
             self.ctx.clear_state(user_id)
-            sent = await self.ctx.bot.send_message(chat_id, "✅ Media ready!")
+            sent = await self.ctx.bot.send_rich_panel(chat_id, title="Media Ready", title_html=f"{e.render_html('check')} {to_sans_bold('Media Ready')}")
             await self.show_target_picker(chat_id, int(sent["message_id"]))
             return True
 
@@ -552,16 +757,22 @@ class TaggerUI:
             if text.upper() == "CLEAR":
                 d.pop("reply_to_msg_id", None)
                 self.ctx.clear_state(user_id)
-                sent = await self.ctx.bot.send_message(chat_id, "✅ Reply post cleared.")
+                sent = await self.ctx.bot.send_rich_panel(chat_id, title="Reply Cleared", title_html=f"{e.render_html('check')} {to_sans_bold('Reply Cleared')}")
                 await self.show_confirm(chat_id, int(sent["message_id"]), user_id)
                 return True
             rid = extract_reply_message_id(text)
             if not rid:
-                await self.ctx.bot.send_message(chat_id, "❌ Valid Telegram post link ya numeric Message ID bhejein.")
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Invalid Link",
+                    title_html=f"{e.render_html('cancel')} {to_sans_bold('Invalid Link')}",
+                    body="Valid Telegram post link ya numeric Message ID bhejein.",
+                    rows=back_home_kb("tag:back_confirm", e),
+                )
                 return True
             d["reply_to_msg_id"] = rid
             self.ctx.clear_state(user_id)
-            sent = await self.ctx.bot.send_message(chat_id, f"✅ Reply set to #{rid}")
+            sent = await self.ctx.bot.send_rich_panel(chat_id, title=f"Reply Set #{rid}", title_html=f"{e.render_html('check')} {to_sans_bold(f'Reply Set #{rid}')}")
             await self.show_confirm(chat_id, int(sent["message_id"]), user_id)
             return True
 

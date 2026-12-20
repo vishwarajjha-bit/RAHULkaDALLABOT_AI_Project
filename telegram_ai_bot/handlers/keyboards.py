@@ -24,7 +24,14 @@ def icon_btn(
     display_text = to_small_caps(text) if premium_font else text
     if emojis is not None:
         prefix, icon_id = emojis.render_button_props(slot)
-        return btn(f"{prefix}{display_text}", callback_data, style=style, icon_custom_emoji_id=icon_id)
+        fb = emojis.get_unicode(slot)
+        return btn(
+            f"{prefix}{display_text}",
+            callback_data,
+            style=style,
+            icon_custom_emoji_id=icon_id,
+            fallback_emoji=fb if icon_id else None,
+        )
     return btn(display_text, callback_data, style=style)
 
 
@@ -83,25 +90,25 @@ def main_dashboard_kb(
     return action_rows + control_rows
 
 
-def numpad_kb(prefix: str, cancel_cb: str = "dash:home") -> List[ButtonRow]:
+def numpad_kb(prefix: str, cancel_cb: str = "dash:home", emojis: Optional[EmojiRegistry] = None) -> List[ButtonRow]:
     return [
         [btn("1", f"{prefix}:1"), btn("2", f"{prefix}:2"), btn("3", f"{prefix}:3")],
         [btn("4", f"{prefix}:4"), btn("5", f"{prefix}:5"), btn("6", f"{prefix}:6")],
         [btn("7", f"{prefix}:7"), btn("8", f"{prefix}:8"), btn("9", f"{prefix}:9")],
         [
-            btn(f"❌ {to_small_caps('Clear')}", f"{prefix}:clear", style="danger"),
+            icon_btn("Clear", f"{prefix}:clear", "cancel", emojis, style="danger"),
             btn("0", f"{prefix}:0"),
-            btn(f"✅ {to_small_caps('Submit')}", f"{prefix}:submit", style="success"),
+            icon_btn("Submit", f"{prefix}:submit", "check", emojis, style="success"),
         ],
-        [btn(f"🏠 {to_small_caps('Cancel')}", cancel_cb, style="danger")],
+        [icon_btn("Cancel", cancel_cb, "home", emojis, style="danger")],
     ]
 
 
-def back_home_kb(back_cb: str = "dash:home") -> List[ButtonRow]:
+def back_home_kb(back_cb: str = "dash:home", emojis: Optional[EmojiRegistry] = None) -> List[ButtonRow]:
     return [
         [
-            btn(f"🔙 {to_small_caps('Back')}", back_cb, style="primary"),
-            btn(f"🏠 {to_small_caps('Dashboard')}", "dash:home", style="primary"),
+            icon_btn("Back", back_cb, "back", emojis, style="primary"),
+            icon_btn("Dashboard", "dash:home", "home", emojis, style="primary"),
         ]
     ]
 

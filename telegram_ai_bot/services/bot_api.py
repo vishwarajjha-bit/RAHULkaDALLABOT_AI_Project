@@ -53,6 +53,7 @@ def build_inline_button(
     url: Optional[str] = None,
     style: Optional[str] = None,
     icon_custom_emoji_id: Optional[str] = None,
+    fallback_emoji: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Construct a Bot API InlineKeyboardButton dict with optional native style."""
     btn: Dict[str, Any] = {"text": text}
@@ -65,6 +66,8 @@ def build_inline_button(
         btn["style"] = chosen
     if icon_custom_emoji_id:
         btn["icon_custom_emoji_id"] = icon_custom_emoji_id
+    if fallback_emoji:
+        btn["_fallback_emoji"] = fallback_emoji
     return btn
 
 
@@ -101,16 +104,25 @@ def to_sans_bold_italic(text: str) -> str:
 
 
 # --- Bot API 10.1+ Rich Message Block Builders ---
-def rich_heading(text: str, level: int = 2) -> Dict[str, Any]:
-    return {"type": "section_heading", "level": max(1, min(6, level)), "text": text}
+def rich_heading(text: str, level: int = 2, html_text: str = "") -> Dict[str, Any]:
+    blk: Dict[str, Any] = {"type": "section_heading", "level": max(1, min(6, level)), "text": text}
+    if html_text:
+        blk["html_text"] = html_text
+    return blk
 
 
-def rich_paragraph(text: str) -> Dict[str, Any]:
-    return {"type": "paragraph", "text": text}
+def rich_paragraph(text: str, html_text: str = "") -> Dict[str, Any]:
+    blk: Dict[str, Any] = {"type": "paragraph", "text": text}
+    if html_text:
+        blk["html_text"] = html_text
+    return blk
 
 
-def rich_quote(text: str) -> Dict[str, Any]:
-    return {"type": "block_quotation", "text": text}
+def rich_quote(text: str, html_text: str = "") -> Dict[str, Any]:
+    blk: Dict[str, Any] = {"type": "block_quotation", "text": text}
+    if html_text:
+        blk["html_text"] = html_text
+    return blk
 
 
 def rich_divider() -> Dict[str, Any]:
@@ -130,23 +142,38 @@ def rich_buttons(rows: Sequence[Sequence[Dict[str, Any]]], align: str = "center"
     return out
 
 
+def _make_table_cell(cell: Any, is_header: bool) -> Dict[str, Any]:
+    """Create a rich table cell dict supporting plain text or (plain_text, html_text) tuples."""
+    if isinstance(cell, (tuple, list)) and len(cell) == 2:
+        plain_val, html_val = cell
+        out: Dict[str, Any] = {"text": str(plain_val), "is_header": is_header}
+        if html_val:
+            out["html_text"] = str(html_val)
+        return out
+    return {"text": str(cell), "is_header": is_header}
+
+
 def rich_table(
-    headers: Sequence[str],
-    rows: Sequence[Sequence[str]],
+    headers: Sequence[Any],
+    rows: Sequence[Sequence[Any]],
     is_bordered: bool = True,
     is_striped: bool = True,
     is_compact: bool = True,
 ) -> Dict[str, Any]:
-    """Build an InputRichBlockTable matching Telegram Bot API 10.1+ schema."""
+    """Build an InputRichBlockTable matching Telegram Bot API 10.1+ schema.
+
+    Cells may be plain strings or `(plain_text, html_text)` tuples so `<tg-emoji>`
+    renders natively inside Rich HTML `<table>` cells while keeping JSON blocks clean.
+    """
     return {
         "type": "table",
         "is_bordered": is_bordered,
         "is_striped": is_striped,
         "is_compact": is_compact,
         "rows": [
-            [{"text": str(h), "is_header": True} for h in headers]
+            [_make_table_cell(h, True) for h in headers]
         ] + [
-            [{"text": str(cell), "is_header": False} for cell in row]
+            [_make_table_cell(cell, False) for cell in row]
             for row in rows
         ],
     }
@@ -156,8 +183,12 @@ def _rich_button_to_html(btn_dict: Dict[str, Any]) -> str:
     """Render a button dict as a Telegram Bot API 10.1+ <tg-button> tag with custom emoji support."""
     label_raw = str(btn_dict.get("text", ""))
     icon_id = btn_dict.get("icon_custom_emoji_id")
+    fallback_emoji = str(btn_dict.get("_fallback_emoji") or "✨")
     if icon_id:
-        label_html = f'<tg-emoji emoji-id="{html.escape(str(icon_id))}">✨</tg-emoji> {html.escape(label_raw)}'
+        label_html = (
+            f'<tg-emoji emoji-id="{html.escape(str(icon_id))}">'
+            f'{html.escape(fallback_emoji)}</tg-emoji> {html.escape(label_raw)}'
+        )
     else:
         label_html = html.escape(label_raw)
 
@@ -195,7 +226,9 @@ def blocks_to_rich_html(blocks: Sequence[Dict[str, Any]]) -> str:
                 rendered_cells = []
                 for c in cells_iter:
                     tag = "th" if c.get("is_header") else "td"
-                    rendered_cells.append(f"<{tag}>{html.escape(str(c.get('text', '')))}</{tag}>")
+                    # Preserve trusted <tg-emoji> / inline HTML inside Rich table cells
+                    cell_html = str(c["html_text"]) if c.get("html_text") else html.escape(str(c.get("text", "")))
+                    rendered_cells.append(f"<{tag}>{cell_html}</{tag}>")
                 t_rows.append(f"<tr>{''.join(rendered_cells)}</tr>")
             if t_rows:
                 attrs = []
@@ -253,24 +286,65 @@ def blocks_to_html(blocks: Sequence[Dict[str, Any]]) -> str:
     return "\n\n".join(p for p in parts if p)
 
 
+def build_rich_panel(
+    title: str,
+    body: str = "",
+    rows: Optional[Sequence[Sequence[Dict[str, Any]]]] = None,
+    title_html: str = "",
+    body_html: str = "",
+    quote: str = "",
+    quote_html: str = "",
+    table: Optional[Dict[str, Any]] = None,
+    extra_blocks: Optional[Sequence[Dict[str, Any]]] = None,
+    heading_level: int = 2,
+    align: str = "center",
+) -> List[Dict[str, Any]]:
+    """Build a uniform premium Rich Message screen with embedded <tg-button-row> buttons."""
+    styled_title = to_sans_bold(title) if title else ""
+    blocks: List[Dict[str, Any]] = []
+    if styled_title or title_html:
+        blocks.append(rich_heading(styled_title or title, level=heading_level, html_text=title_html or styled_title))
+    if body or body_html:
+        blocks.append(rich_paragraph(body, html_text=body_html))
+    if table is not None:
+        blocks.append(rich_divider())
+        blocks.append(table)
+    if quote or quote_html:
+        blocks.append(rich_quote(quote, html_text=quote_html))
+    if extra_blocks:
+        blocks.extend(extra_blocks)
+    if rows:
+        blocks.append(rich_divider())
+        blocks.extend(rich_buttons(rows, align=align))
+    return blocks
+
+
 def build_rich_dashboard(
     title: str,
     subtitle: str,
-    metrics: Sequence[Tuple[str, str]],
+    metrics: Sequence[Tuple[Any, Any]],
     note: str = "",
     title_html: str = "",
     subtitle_html: str = "",
     note_html: str = "",
     action_rows: Optional[Sequence[Sequence[Dict[str, Any]]]] = None,
     control_rows: Optional[Sequence[Sequence[Dict[str, Any]]]] = None,
+    metrics_html: Optional[Sequence[Tuple[str, str]]] = None,
 ) -> List[Dict[str, Any]]:
     """Build a premium Admin Dashboard using Bot API 10.1+ rich blocks and embedded buttons."""
     styled_title = to_sans_bold(title)
-    h_blk = rich_heading(styled_title, level=1)
-    h_blk["html_text"] = title_html or styled_title
-    p_blk = rich_paragraph(subtitle)
-    if subtitle_html:
-        p_blk["html_text"] = subtitle_html
+    h_blk = rich_heading(styled_title, level=1, html_text=title_html or styled_title)
+    p_blk = rich_paragraph(subtitle, html_text=subtitle_html)
+
+    table_rows: List[Tuple[Any, Any]] = []
+    for idx, (k, v) in enumerate(metrics):
+        k_plain = to_small_caps(k) if isinstance(k, str) else k
+        v_plain = v
+        if metrics_html and idx < len(metrics_html):
+            hk, hv = metrics_html[idx]
+            table_rows.append(((k_plain, hk), (v_plain, hv)))
+        else:
+            table_rows.append((k_plain, v_plain))
 
     blocks: List[Dict[str, Any]] = [
         h_blk,
@@ -278,16 +352,13 @@ def build_rich_dashboard(
         rich_divider(),
         rich_table(
             headers=[to_small_caps("Metric"), to_small_caps("Status")],
-            rows=[(to_small_caps(k), v) for k, v in metrics],
+            rows=table_rows,
         ),
     ]
     if action_rows:
         blocks.extend(rich_buttons(action_rows, align="center"))
     if note:
-        q_blk = rich_quote(note)
-        if note_html:
-            q_blk["html_text"] = note_html
-        blocks.append(q_blk)
+        blocks.append(rich_quote(note, html_text=note_html))
     if control_rows:
         blocks.append(rich_divider())
         blocks.extend(rich_buttons(control_rows, align="center"))
@@ -313,6 +384,20 @@ def chunk_reveal_frames(text: str, words_per_step: int = 3) -> List[str]:
     if frames and frames[-1] != text:
         frames.append(text)
     return frames or [text]
+
+
+def build_welcome_animation_frames(text: str, words_per_step: int = 2, max_reveal_steps: int = 5) -> Tuple[List[str], List[str]]:
+    """Return (reveal_frames, erase_frames) for a sleek /start welcome appear-then-vanish animation."""
+    raw = chunk_reveal_frames(text, words_per_step=words_per_step)
+    if len(raw) > max_reveal_steps:
+        step = len(raw) / max_reveal_steps
+        reveal = [raw[min(len(raw) - 1, int(i * step))] for i in range(max_reveal_steps)]
+        reveal[-1] = text
+    else:
+        reveal = raw
+    # Reverse reveal (excluding full frame) for smooth erasing vanish effect
+    erase = list(reversed(reveal[:-1])) if len(reveal) > 1 else []
+    return reveal, erase
 
 
 class BotAPI:
@@ -342,21 +427,35 @@ class BotAPI:
             self._http = None
 
     @staticmethod
+    def _strip_internal_button_fields(reply_markup: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        if not reply_markup or "inline_keyboard" not in reply_markup:
+            return reply_markup
+        cleaned_rows = []
+        for row in reply_markup["inline_keyboard"]:
+            cleaned_rows.append(
+                [{k: v for k, v in btn.items() if k != "_fallback_emoji"} for btn in row]
+            )
+        return {**reply_markup, "inline_keyboard": cleaned_rows}
+
+    @staticmethod
     def _strip_button_styles(reply_markup: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         if not reply_markup or "inline_keyboard" not in reply_markup:
             return reply_markup
         cleaned_rows = []
         for row in reply_markup["inline_keyboard"]:
             cleaned_rows.append(
-                [{k: v for k, v in btn.items() if k not in {"style", "icon_custom_emoji_id"}} for btn in row]
+                [{k: v for k, v in btn.items() if k not in {"style", "icon_custom_emoji_id", "_fallback_emoji"}} for btn in row]
             )
         return {**reply_markup, "inline_keyboard": cleaned_rows}
 
     async def call(self, method: str, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         client = await self._client()
         data = dict(payload or {})
-        if self._style_supported is False and "reply_markup" in data:
-            data["reply_markup"] = self._strip_button_styles(data.get("reply_markup"))
+        if "reply_markup" in data:
+            if self._style_supported is False:
+                data["reply_markup"] = self._strip_button_styles(data.get("reply_markup"))
+            else:
+                data["reply_markup"] = self._strip_internal_button_fields(data.get("reply_markup"))
 
         resp = await client.post(f"{self.base_url}/{method}", json=data)
         body = resp.json()
@@ -459,15 +558,22 @@ class BotAPI:
             item = {k: v for k, v in blk.items() if k != "html_text"}
             if item.get("type") == "buttons":
                 raw_btns = item.get("buttons") or []
-                # Ensure flat 1D row of RichMessageButton (no icon_custom_emoji_id allowed here)
+                # Ensure flat 1D row of RichMessageButton (no icon_custom_emoji_id / _fallback_emoji allowed here)
                 flat_source = raw_btns if (raw_btns and isinstance(raw_btns[0], dict)) else (
                     [b for r in raw_btns for b in r] if raw_btns else []
                 )
-                drop_keys = {"icon_custom_emoji_id", "style"} if strip_styles else {"icon_custom_emoji_id"}
+                drop_keys = {"icon_custom_emoji_id", "_fallback_emoji", "style"} if strip_styles else {"icon_custom_emoji_id", "_fallback_emoji"}
                 item["buttons"] = [
                     {k: v for k, v in b.items() if k not in drop_keys}
                     for b in flat_source[:8]
                 ]
+            elif item.get("type") == "table":
+                clean_rows = []
+                for row in item.get("rows", []):
+                    cells_iter = row.get("cells", []) if isinstance(row, dict) else row
+                    clean_cells = [{k: v for k, v in c.items() if k != "html_text"} for c in cells_iter]
+                    clean_rows.append(clean_cells)
+                item["rows"] = clean_rows
             cleaned.append(item)
         return cleaned
 
@@ -478,7 +584,7 @@ class BotAPI:
         buttons: Optional[List[List[Dict[str, Any]]]] = None,
     ) -> Dict[str, Any]:
         """Send Bot API 10.1+ rich block message with embedded buttons and 4-tier fallback:
-        1) sendRichMessage with rich_message.html (<table bordered striped> + <tg-button-row> + <tg-emoji>)
+        1) sendRichMessage with rich_message.html (<table bordered striped> + <tg-emoji> + <tg-button-row>)
         2) sendRichMessage with structured blocks (1D InputRichBlockButtons per row)
         3) sendRichMessage with buttons moved to reply_markup inline_keyboard
         4) Standard HTML sendMessage with reply_markup inline_keyboard
@@ -487,21 +593,20 @@ class BotAPI:
         fallback_buttons = buttons if buttons is not None else (embedded_rows or None)
 
         if self._rich_supported is not False:
-            # Tier 1: Rich HTML with native <tg-button-row> & <tg-emoji> INSIDE embedded buttons
-            if embedded_rows:
-                try:
-                    rich_html = blocks_to_rich_html(blocks)
-                    res = await self.call(
-                        "sendRichMessage",
-                        {"chat_id": chat_id, "rich_message": {"html": rich_html}},
-                    )
-                    self._rich_supported = True
-                    return res
-                except RuntimeError as exc:
-                    err_low = str(exc).lower()
-                    logger.warning("Rich HTML (<tg-button-row>) rejected: %s", exc)
-                    if "method not found" in err_low or "404" in err_low:
-                        self._rich_supported = False
+            # Tier 1: Rich HTML with native <tg-button-row> & <tg-emoji> inside table cells & buttons
+            try:
+                rich_html = blocks_to_rich_html(blocks)
+                res = await self.call(
+                    "sendRichMessage",
+                    {"chat_id": chat_id, "rich_message": {"html": rich_html}},
+                )
+                self._rich_supported = True
+                return res
+            except RuntimeError as exc:
+                err_low = str(exc).lower()
+                logger.warning("Rich HTML (<tg-button-row>) rejected: %s", exc)
+                if "method not found" in err_low or "404" in err_low:
+                    self._rich_supported = False
 
             # Tier 2: Structured blocks with official flat 1D InputRichBlockButtons per row
             if self._rich_supported is not False and embedded_rows:
@@ -542,17 +647,104 @@ class BotAPI:
         # Tier 4: Standard HTML message with RGB buttons & custom emoji icons
         return await self.send_message(chat_id, blocks_to_html(blocks), buttons=fallback_buttons, parse_mode="HTML")
 
+    async def send_rich_panel(
+        self,
+        chat_id: int,
+        title: str,
+        body: str = "",
+        rows: Optional[Sequence[Sequence[Dict[str, Any]]]] = None,
+        replace_msg_id: Optional[int] = None,
+        try_edit: bool = False,
+        title_html: str = "",
+        body_html: str = "",
+        quote: str = "",
+        quote_html: str = "",
+        table: Optional[Dict[str, Any]] = None,
+        extra_blocks: Optional[Sequence[Dict[str, Any]]] = None,
+        heading_level: int = 2,
+        align: str = "center",
+    ) -> Dict[str, Any]:
+        """Render any screen as a full Rich Message with embedded <tg-button-row> buttons.
+
+        - When try_edit=True (e.g. rapid numpads / live progress), attempts in-place
+          editMessageText with rich_message.html first so taps stay flicker-free.
+        - Otherwise deletes replace_msg_id (if set) and sends a fresh sendRichMessage
+          so menus cleanly transition with embedded buttons inside the message card.
+        """
+        blocks = build_rich_panel(
+            title=title,
+            body=body,
+            rows=rows,
+            title_html=title_html,
+            body_html=body_html,
+            quote=quote,
+            quote_html=quote_html,
+            table=table,
+            extra_blocks=extra_blocks,
+            heading_level=heading_level,
+            align=align,
+        )
+        if replace_msg_id and try_edit and self._rich_supported is not False:
+            try:
+                rich_html = blocks_to_rich_html(blocks)
+                res = await self.call(
+                    "editMessageText",
+                    {
+                        "chat_id": chat_id,
+                        "message_id": replace_msg_id,
+                        "rich_message": {"html": rich_html},
+                    },
+                )
+                return res or {"message_id": replace_msg_id}
+            except RuntimeError as exc:
+                err_low = str(exc).lower()
+                if "message is not modified" in err_low:
+                    return {"message_id": replace_msg_id}
+                logger.debug("editMessageText rich_message fallback: %s", exc)
+
+        if replace_msg_id:
+            await self.delete_message(chat_id, replace_msg_id)
+        return await self.send_rich_message(chat_id, blocks)
+
+    async def _play_welcome_animation(self, chat_id: int, welcome_text: str) -> None:
+        """Animate a bold welcome banner appearing word-by-word, holding briefly, then erasing away."""
+        reveal, erase = build_welcome_animation_frames(welcome_text, words_per_step=2, max_reveal_steps=4)
+        if not reveal:
+            return
+        sent = await self.send_message(chat_id, f"<b>{html.escape(reveal[0])} ▌</b>", parse_mode="HTML")
+        msg_id = int(sent["message_id"])
+        try:
+            for frame in reveal[1:]:
+                await asyncio.sleep(0.24)
+                await self.edit_message(chat_id, msg_id, f"<b>{html.escape(frame)} ▌</b>", parse_mode="HTML")
+            # Brief hold on full bold welcome banner (no cursor)
+            await self.edit_message(chat_id, msg_id, f"<b>{html.escape(reveal[-1])}</b>", parse_mode="HTML")
+            await asyncio.sleep(0.65)
+            # Smooth reverse erase animation
+            for frame in erase:
+                await self.edit_message(chat_id, msg_id, f"<b>{html.escape(frame)} ▌</b>", parse_mode="HTML")
+                await asyncio.sleep(0.22)
+        except Exception:
+            pass
+        finally:
+            await self.delete_message(chat_id, msg_id)
+
     async def send_reveal_dashboard(
         self,
         chat_id: int,
         blocks: Sequence[Dict[str, Any]],
         buttons: List[List[Dict[str, Any]]],
         animate: bool = True,
+        welcome_text: str = "",
     ) -> Dict[str, Any]:
-        """Animate /start dashboard word-by-word from top to bottom, then lock in buttons."""
-        fallback_html = blocks_to_html(blocks)
+        """Animate /start welcome (reveal -> erase) + dashboard text reveal, then load full
+        Rich Message once so ALL Premium custom emojis, table cells & embedded buttons appear together.
+        """
         if not animate:
             return await self.send_rich_message(chat_id, blocks, buttons=buttons)
+
+        if welcome_text:
+            await self._play_welcome_animation(chat_id, welcome_text)
 
         plain_text = "\n\n".join(
             str(b.get("text", ""))
@@ -560,13 +752,13 @@ class BotAPI:
             if b.get("type") in {"section_heading", "paragraph", "block_quotation"} and b.get("text")
         )
         frames = chunk_reveal_frames(plain_text, words_per_step=4)
-        # Cap animation to ~6 smooth steps to avoid flooding & keep it snappy (~1.8s)
-        if len(frames) > 6:
-            step = len(frames) / 6
-            frames = [frames[min(len(frames) - 1, int(i * step))] for i in range(6)]
+        # Cap animation to ~5 smooth steps to avoid flood limits & keep it snappy (~1.3s)
+        if len(frames) > 5:
+            step = len(frames) / 5
+            frames = [frames[min(len(frames) - 1, int(i * step))] for i in range(5)]
             frames[-1] = plain_text
 
-        # Path 1: Try native Bot API streaming draft (sendMessageDraft)
+        # Path 1: Try native Bot API streaming draft (sendMessageDraft), then swap to full Rich Message
         if self._draft_supported is not False:
             draft_id = random.randint(1, 2_000_000_000)
             try:
@@ -575,7 +767,7 @@ class BotAPI:
                         "sendMessageDraft",
                         {"chat_id": chat_id, "draft_id": draft_id, "text": frame + " ▌"},
                     )
-                    await asyncio.sleep(0.28)
+                    await asyncio.sleep(0.24)
                 self._draft_supported = True
                 return await self.send_rich_message(chat_id, blocks, buttons=buttons)
             except RuntimeError as exc:
@@ -584,18 +776,19 @@ class BotAPI:
                 else:
                     logger.debug("sendMessageDraft fallback: %s", exc)
 
-        # Path 2: Progressive editMessageText fallback (smooth chunk reveal)
+        # Path 2: Progressive editMessageText reveal, then DELETE & send full Rich Message
+        # so ALL Premium <tg-emoji> icons, table styling & embedded buttons load together!
         sent = await self.send_message(chat_id, html.escape(frames[0]) + " ▌", parse_mode="HTML")
         msg_id = int(sent["message_id"])
         for frame in frames[1:]:
-            await asyncio.sleep(0.35)
+            await asyncio.sleep(0.28)
             try:
                 await self.edit_message(chat_id, msg_id, html.escape(frame) + " ▌", parse_mode="HTML")
             except Exception:
                 break
-        await asyncio.sleep(0.25)
-        await self.edit_message(chat_id, msg_id, fallback_html, buttons=buttons, parse_mode="HTML")
-        return sent
+        await asyncio.sleep(0.2)
+        await self.delete_message(chat_id, msg_id)
+        return await self.send_rich_message(chat_id, blocks, buttons=buttons)
 
     async def send_sticker(self, chat_id: int, sticker_file_id: str) -> Optional[Dict[str, Any]]:
         """Send a Telegram premium/animated/static sticker safely."""

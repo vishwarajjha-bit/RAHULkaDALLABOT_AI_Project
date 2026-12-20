@@ -27,7 +27,10 @@ from services.bot_api import (
     blocks_to_rich_html,
     build_inline_button,
     build_rich_dashboard,
+    build_rich_panel,
+    build_welcome_animation_frames,
     chunk_reveal_frames,
+    rich_table,
     to_sans_bold,
     to_small_caps,
 )
@@ -198,6 +201,65 @@ class TestPromptsAndBotAPI(unittest.TestCase):
         self.assertIn("omitted", report.lower())
         self.assertNotIn("2FA Password", report)
 
+    def test_rich_table_custom_emojis_and_panel_builder(self) -> None:
+        from handlers.keyboards import icon_btn
+        from services.emoji_pack import EmojiRegistry
+
+        reg = EmojiRegistry(use_preloaded=True)
+        tbl = rich_table(
+            headers=[("Metric", f"{reg.render_html('stats')} Metric"), "Status"],
+            rows=[
+                (
+                    ("Accounts", f"{reg.render_html('accounts')} Accounts"),
+                    ("Active", f"{reg.render_html('online')} Active"),
+                ),
+            ],
+        )
+        rows = [[icon_btn("Revive GC", "tag:start", "rocket", reg, style="success")]]
+        panel = build_rich_panel(
+            title="Panel Title",
+            table=tbl,
+            rows=rows,
+        )
+        rich_html = blocks_to_rich_html(panel)
+        # Custom emoji MUST render unescaped inside both <th> and <td>
+        self.assertIn(f'<th><tg-emoji emoji-id="{reg.get_id("stats")}">', rich_html)
+        self.assertIn(f'<td><tg-emoji emoji-id="{reg.get_id("accounts")}">', rich_html)
+        self.assertIn(f'<td><tg-emoji emoji-id="{reg.get_id("online")}">', rich_html)
+        # <tg-button> must carry the exact matching Unicode fallback emoji (not generic ✨)
+        self.assertIn(f'<tg-emoji emoji-id="{reg.get_id("rocket")}">🚀</tg-emoji>', rich_html)
+
+        # JSON blocks mode MUST strip html_text from cells and internal keys from buttons
+        cleaned = BotAPI._clean_rich_blocks(panel)
+        for blk in cleaned:
+            self.assertNotIn("html_text", blk)
+            if blk.get("type") == "table":
+                for row in blk["rows"]:
+                    for cell in row:
+                        self.assertNotIn("html_text", cell)
+            if blk.get("type") == "buttons":
+                for b in blk["buttons"]:
+                    self.assertNotIn("icon_custom_emoji_id", b)
+                    self.assertNotIn("_fallback_emoji", b)
+
+        # reply_markup sanitizer must strip _fallback_emoji while keeping style/icon_custom_emoji_id
+        sanitized = BotAPI._strip_internal_button_fields({"inline_keyboard": rows})
+        self.assertNotIn("_fallback_emoji", sanitized["inline_keyboard"][0][0])
+        self.assertEqual(sanitized["inline_keyboard"][0][0]["icon_custom_emoji_id"], reg.get_id("rocket"))
+
+        # HTML fallback table stays clean escaped text (no raw <tg-emoji> inside <pre>)
+        plain_html = blocks_to_html(panel)
+        self.assertIn("<pre>", plain_html)
+        self.assertNotIn("&lt;tg-emoji", plain_html)
+
+    def test_welcome_animation_reveal_and_erase(self) -> None:
+        banner = f"{to_sans_bold('WELCOME BACK')}\n{to_sans_bold('AI Controller')}"
+        reveal, erase = build_welcome_animation_frames(banner, words_per_step=1, max_reveal_steps=4)
+        self.assertGreaterEqual(len(reveal), 2)
+        self.assertEqual(reveal[-1], banner)
+        self.assertEqual(len(erase), len(reveal) - 1)
+        self.assertEqual(erase[-1], reveal[0])
+
 
 class TestTaggerHelpers(unittest.TestCase):
     def test_progress_chunk_and_mentions(self) -> None:
@@ -296,8 +358,9 @@ class TestEmojiRegistry(unittest.TestCase):
         self.assertIsNone(reg.get_id("crown"))
         self.assertEqual(reg.render_html("crown"), "🎯")
 
-        # Intro emoji defaults ready out of the box & all 17 unique vcBot IDs are in the pool
-        self.assertTrue(reg.intro_enabled)
+        # Intro emoji defaults OFF out of the box (user can enable + set timing) & all 17 unique vcBot IDs are in the pool
+        self.assertFalse(reg.intro_enabled)
+        self.assertAlmostEqual(reg.intro_duration, 1.8)
         self.assertIn("5445284980978621387", reg.intro_emoji_html)
         pool_ids = {eid for _fb, eid in reg.pool}
         self.assertIn("5397916757333648639", pool_ids)

@@ -286,7 +286,8 @@ class EmojiRegistry:
         self.done_sticker_id: str = ""
         self.intro_emoji_html: str = DEFAULT_INTRO_EMOJI_HTML if use_preloaded else ""
         self.intro_sticker_id: str = ""
-        self.intro_enabled: bool = True
+        self.intro_enabled: bool = False
+        self.intro_duration: float = 1.8
         if use_preloaded:
             self._seed_preloaded()
 
@@ -340,8 +341,13 @@ class EmojiRegistry:
         if saved_intro is not None and saved_intro != "":
             self.intro_emoji_html = saved_intro
         self.intro_sticker_id = await self.db.get_setting("intro_sticker_id", "") or ""
-        raw_intro_on = await self.db.get_setting("intro_emoji_enabled", "1")
-        self.intro_enabled = str(raw_intro_on).strip().lower() not in {"0", "false", "no", "off"}
+        raw_intro_on = await self.db.get_setting("intro_emoji_enabled", "0")
+        self.intro_enabled = str(raw_intro_on).strip().lower() in {"1", "true", "yes", "on"}
+        raw_dur = await self.db.get_setting("intro_emoji_duration", "1.8")
+        try:
+            self.intro_duration = max(0.5, min(10.0, float(raw_dur)))
+        except (TypeError, ValueError):
+            self.intro_duration = 1.8
 
     async def save(self) -> None:
         if self.db is None:
@@ -355,6 +361,7 @@ class EmojiRegistry:
         await self.db.set_setting("intro_emoji_html", self.intro_emoji_html)
         await self.db.set_setting("intro_sticker_id", self.intro_sticker_id)
         await self.db.set_setting("intro_emoji_enabled", "1" if self.intro_enabled else "0")
+        await self.db.set_setting("intro_emoji_duration", f"{self.intro_duration:.1f}")
 
     def add_pairs(self, pairs: List[Tuple[str, str]]) -> Dict[str, int]:
         """Store real custom emoji IDs and bind ONLY semantically matching UI slots."""
@@ -436,7 +443,8 @@ class EmojiRegistry:
         self._seed_preloaded()
         self.intro_emoji_html = DEFAULT_INTRO_EMOJI_HTML
         self.intro_sticker_id = ""
-        self.intro_enabled = True
+        self.intro_enabled = False
+        self.intro_duration = 1.8
         await self.save()
 
     async def clear(self) -> None:

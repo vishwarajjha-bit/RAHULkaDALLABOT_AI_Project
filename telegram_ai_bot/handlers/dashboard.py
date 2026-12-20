@@ -11,10 +11,11 @@ from typing import Any, Dict, List
 
 from config.constants import ADMIN_PERMISSIONS
 from services.bot_api import (
-    build_inline_button as btn,
     build_rich_dashboard,
+    rich_table,
     to_sans_bold,
     to_sans_bold_italic,
+    to_small_caps,
 )
 from services.emoji_pack import (
     SLOT_LABELS,
@@ -59,20 +60,31 @@ class Router:
         note_plain = f"{e.get_unicode('admin')} {note_text}"
         note_html = f"{e.render_html('admin')} {note_text}"
 
-        action_rows, control_rows = dashboard_button_groups(
-            self.ctx.accounts.global_paused, anim_on, emojis=e
-        )
+        paused = self.ctx.accounts.global_paused
+        status_slot = "pause" if paused else "online"
+        status_label = "Paused" if paused else "Active"
+        status_val_html = f"{e.render_html(status_slot)} <b>{html.escape(status_label)}</b>"
+
+        raw_metrics = [
+            ("accounts", "Accounts Online", f"{online_count} / {len(accounts)}", f"<b>{online_count} / {len(accounts)}</b>"),
+            ("chat", "Active AI Groups", f"{active_groups}", f"<b>{active_groups}</b>"),
+            ("schedule", "Pending Schedules", f"{len(schedules)}", f"<b>{len(schedules)}</b>"),
+            ("spark", "Premium Emojis", f"{emo_stats['pool_size']} ({emo_stats['bound_slots']}/{emo_stats['total_slots']})", f"<b>{emo_stats['pool_size']}</b> ({emo_stats['bound_slots']}/{emo_stats['total_slots']})"),
+            ("fire", "APInex Model", self.ctx.settings.apinex_model, f"<code>{html.escape(self.ctx.settings.apinex_model)}</code>"),
+            (status_slot, "Status", status_label, status_val_html),
+        ]
+        metrics = [(f"{e.get_unicode(slot)} {label}", val) for slot, label, val, _vh in raw_metrics]
+        metrics_html = [
+            (f"{e.render_html(slot)} {html.escape(to_small_caps(label))}", val_html)
+            for slot, label, _val, val_html in raw_metrics
+        ]
+
+        action_rows, control_rows = dashboard_button_groups(paused, anim_on, emojis=e)
         blocks = build_rich_dashboard(
             title=title_plain,
             subtitle=sub_plain,
-            metrics=[
-                (f"{e.get_unicode('accounts')} Accounts Online", f"{online_count} / {len(accounts)}"),
-                (f"{e.get_unicode('chat')} Active AI Groups", f"{active_groups}"),
-                (f"{e.get_unicode('schedule')} Pending Schedules", f"{len(schedules)}"),
-                (f"{e.get_unicode('spark')} Premium Emojis", f"{emo_stats['pool_size']} ({emo_stats['bound_slots']}/{emo_stats['total_slots']})"),
-                (f"{e.get_unicode('fire')} APInex Model", self.ctx.settings.apinex_model),
-                (f"{e.get_unicode('online') if not self.ctx.accounts.global_paused else e.get_unicode('pause')} Status", "Paused" if self.ctx.accounts.global_paused else "Active"),
-            ],
+            metrics=metrics,
+            metrics_html=metrics_html,
             note=note_plain,
             title_html=title_html,
             subtitle_html=sub_html,
@@ -96,7 +108,7 @@ class Router:
         except Exception:
             sent_msg = None
         if sent_msg and sent_msg.get("message_id"):
-            await asyncio.sleep(1.8)
+            await asyncio.sleep(max(0.5, min(10.0, float(e.intro_duration))))
             await self.ctx.bot.delete_message(chat_id, int(sent_msg["message_id"]))
 
     async def show_dashboard(self, chat_id: int, animate: bool = False) -> None:
@@ -106,20 +118,48 @@ class Router:
             else:
                 await self._play_intro_emoji(chat_id)
         blocks, kb = await self._build_dashboard()
-        await self.ctx.bot.send_reveal_dashboard(chat_id, blocks, kb, animate=animate)
+        welcome_banner = (
+            f"{to_sans_bold('WELCOME BACK')}\n"
+            f"{to_sans_bold_italic('AI Group Controller')}"
+        )
+        await self.ctx.bot.send_reveal_dashboard(
+            chat_id,
+            blocks,
+            kb,
+            animate=animate,
+            welcome_text=welcome_banner if animate else "",
+        )
 
     async def show_emoji_menu(self, chat_id: int, msg_id: int | None = None) -> None:
         e = self.ctx.emojis
         s = e.summary()
-        intro_state = "ON" if e.intro_enabled else "OFF"
-        txt = (
-            f"<b>{e.render_html('spark')} Premium Emojis &amp; Stickers Manager {e.render_html('gem')}</b>\n\n"
-            f"• Loaded Real Custom Emojis: <b>{s['pool_size']}</b>\n"
-            f"• Decorated UI Slots: <b>{s['bound_slots']} / {s['total_slots']}</b>\n"
-            f"• /start Intro Emoji: <b>{intro_state}</b> ({e.intro_emoji_html or ('Sticker' if e.intro_sticker_id else 'Not set')})\n"
-            f"• Welcome Sticker: <b>{'Set ✅' if s['welcome_sticker'] else 'Not set'}</b>\n"
-            f"• Tag-Done Sticker: <b>{'Set ✅' if s['done_sticker'] else 'Not set'}</b>\n\n"
-            "<i>Tip: 28 curated Premium emojis pehle se loaded hain! Kisi bhi slot ko customize karne ke liye 'Edit All Emojis' dabayein.</i>"
+        intro_state = f"ON ({e.intro_duration:.1f}s)" if e.intro_enabled else "OFF"
+        intro_val_html = e.intro_emoji_html or ("Sticker Set" if e.intro_sticker_id else "Not set")
+        intro_val_plain = "Emoji" if e.intro_emoji_html else ("Sticker Set" if e.intro_sticker_id else "Not set")
+        tbl = rich_table(
+            headers=[to_small_caps("Item"), to_small_caps("Value")],
+            rows=[
+                (
+                    (f"{e.get_unicode('spark')} {to_small_caps('Custom Emojis')}", f"{e.render_html('spark')} {to_small_caps('Custom Emojis')}"),
+                    (f"{s['pool_size']}", f"<b>{s['pool_size']}</b>"),
+                ),
+                (
+                    (f"{e.get_unicode('emoji')} {to_small_caps('Decorated Slots')}", f"{e.render_html('emoji')} {to_small_caps('Decorated Slots')}"),
+                    (f"{s['bound_slots']} / {s['total_slots']}", f"<b>{s['bound_slots']} / {s['total_slots']}</b>"),
+                ),
+                (
+                    (f"{e.get_unicode('rocket')} {to_small_caps('Intro Emoji')}", f"{e.render_html('rocket')} {to_small_caps('Intro Emoji')}"),
+                    (f"{intro_state} ({intro_val_plain})", f"<b>{intro_state}</b> ({intro_val_html})"),
+                ),
+                (
+                    (f"{e.get_unicode('fire')} {to_small_caps('Welcome Sticker')}", f"{e.render_html('fire')} {to_small_caps('Welcome Sticker')}"),
+                    ("Set" if s["welcome_sticker"] else "Not set", f"{e.render_html('check')} Set" if s["welcome_sticker"] else "Not set"),
+                ),
+                (
+                    (f"{e.get_unicode('bell')} {to_small_caps('Tag-Done Sticker')}", f"{e.render_html('bell')} {to_small_caps('Tag-Done Sticker')}"),
+                    ("Set" if s["done_sticker"] else "Not set", f"{e.render_html('check')} Set" if s["done_sticker"] else "Not set"),
+                ),
+            ],
         )
         kb = [
             [
@@ -139,13 +179,19 @@ class Router:
                 icon_btn("Clear All", "emo:clear", "trash", e, style="danger"),
             ],
             [
-                btn("🏠 Dashboard", "dash:home", style="primary"),
+                icon_btn("Dashboard", "dash:home", "home", e, style="primary"),
             ],
         ]
-        if msg_id:
-            await self.ctx.bot.edit_message(chat_id, msg_id, txt, buttons=kb)
-        else:
-            await self.ctx.bot.send_message(chat_id, txt, buttons=kb)
+        await self.ctx.bot.send_rich_panel(
+            chat_id,
+            title="Premium Emojis & Stickers",
+            title_html=f"{e.render_html('spark')} {to_sans_bold('Premium Emojis & Stickers')} {e.render_html('gem')}",
+            table=tbl,
+            quote="28 curated Premium emojis pehle se loaded hain! Kisi bhi slot ko customize karne ke liye 'Edit All Emojis' dabayein.",
+            quote_html=f"{e.render_html('star')} <i>28 curated Premium emojis pehle se loaded hain! Kisi bhi slot ko customize karne ke liye 'Edit All Emojis' dabayein.</i>",
+            rows=kb,
+            replace_msg_id=msg_id,
+        )
 
     async def show_emoji_slots(self, chat_id: int, msg_id: int, page: int = 0) -> None:
         e = self.ctx.emojis
@@ -157,47 +203,94 @@ class Router:
 
         kb: List[List[Dict[str, Any]]] = []
         for slot, label in chunk:
-            badge = "💎" if e.get_id(slot) else e.get_unicode(slot)
-            kb.append([btn(f"{badge} {slot.upper()} — {label}", f"emo:bind:{slot}:{page}", style="success" if e.get_id(slot) else "primary")])
+            short_lbl = f"{slot.upper()} — {label[:18]}"
+            kb.append([
+                icon_btn(
+                    short_lbl,
+                    f"emo:bind:{slot}:{page}",
+                    slot,
+                    e,
+                    style="success" if e.get_id(slot) else "primary",
+                )
+            ])
 
         nav_row: List[Dict[str, Any]] = []
         if page > 0:
-            nav_row.append(btn("⬅️ Prev", f"emo:edit:{page - 1}", style="primary"))
+            nav_row.append(icon_btn("Prev", f"emo:edit:{page - 1}", "back", e, style="primary"))
         if page < total_pages - 1:
-            nav_row.append(btn("Next ➡️", f"emo:edit:{page + 1}", style="primary"))
+            nav_row.append(icon_btn("Next", f"emo:edit:{page + 1}", "arrow", e, style="primary"))
         if nav_row:
             kb.append(nav_row)
 
         kb.append([
-            btn("♻️ Reset Defaults", "emo:reset_defaults", style="danger"),
-            btn("🔙 Emojis Menu", "emo:menu", style="primary"),
+            icon_btn("Reset Defaults", "emo:reset_defaults", "refresh", e, style="danger"),
+            icon_btn("Emojis Menu", "emo:menu", "spark", e, style="primary"),
         ])
-        await self.ctx.bot.edit_message(
+        await self.ctx.bot.send_rich_panel(
             chat_id,
-            msg_id,
-            f"<b>Edit Bot Emojis (Page {page + 1}/{total_pages})</b>\n"
-            f"Total Editable Locations: <b>{len(items)}</b>\n\n"
-            "Kisi bhi slot pe tap karke apna <b>Premium Custom Emoji</b>, <b>Custom Emoji Sticker</b>, ya <b>normal emoji</b> bhejein!\n"
-            "(💎 = Premium custom emoji active)",
-            buttons=kb,
+            title=f"Edit Bot Emojis ({page + 1}/{total_pages})",
+            title_html=f"{e.render_html('emoji')} {to_sans_bold(f'Edit Bot Emojis ({page + 1}/{total_pages})')}",
+            body=f"Total Editable Locations: {len(items)}. Kisi bhi slot pe tap karke Premium Custom Emoji, Sticker, ya normal emoji bhejein!",
+            body_html=(
+                f"Total Editable Locations: <b>{len(items)}</b><br>"
+                "Kisi bhi slot pe tap karke <b>Premium Custom Emoji</b>, <b>Custom Emoji Sticker</b>, ya <b>normal emoji</b> bhejein!"
+            ),
+            quote="Green buttons = active Premium custom emoji ID.",
+            quote_html=f"{e.render_html('gem')} <i>Green buttons = active Premium custom emoji ID.</i>",
+            rows=kb,
+            replace_msg_id=msg_id,
         )
 
     async def show_intro_emoji_menu(self, chat_id: int, msg_id: int) -> None:
         e = self.ctx.emojis
         cur_disp = "(Sticker Set)" if e.intro_sticker_id else (e.intro_emoji_html or "Not set")
+        cur_plain = "(Sticker Set)" if e.intro_sticker_id else ("Configured" if e.intro_emoji_html else "Not set")
         status_lbl = "Intro Emoji: ON" if e.intro_enabled else "Intro Emoji: OFF"
-        kb = [
-            [btn(status_lbl, "emo:intro_toggle", style="success" if e.intro_enabled else "danger")],
-            [btn("🔙 Emojis Menu", "emo:menu", style="primary")],
+        dur_str = f"{e.intro_duration:.1f}s"
+        tbl = rich_table(
+            headers=[to_small_caps("Setting"), to_small_caps("Value")],
+            rows=[
+                (
+                    (f"{e.get_unicode('rocket')} {to_small_caps('Current')}", f"{e.render_html('rocket')} {to_small_caps('Current')}"),
+                    (cur_plain, cur_disp),
+                ),
+                (
+                    (f"{e.get_unicode('anim')} {to_small_caps('Status')}", f"{e.render_html('anim')} {to_small_caps('Status')}"),
+                    ("ON" if e.intro_enabled else "OFF", f"<b>{'ON' if e.intro_enabled else 'OFF'}</b>"),
+                ),
+                (
+                    (f"{e.get_unicode('schedule')} {to_small_caps('Timing')}", f"{e.render_html('schedule')} {to_small_caps('Timing')}"),
+                    (dur_str, f"<b>{dur_str}</b>"),
+                ),
+            ],
+        )
+        preset_row_1 = [
+            icon_btn("0.5s", "emo:intro_dur:0.5", "schedule", e, style="success" if abs(e.intro_duration - 0.5) < 0.05 else "primary"),
+            icon_btn("1.0s", "emo:intro_dur:1.0", "schedule", e, style="success" if abs(e.intro_duration - 1.0) < 0.05 else "primary"),
+            icon_btn("1.5s", "emo:intro_dur:1.5", "schedule", e, style="success" if abs(e.intro_duration - 1.5) < 0.05 else "primary"),
         ]
-        await self.ctx.bot.edit_message(
+        preset_row_2 = [
+            icon_btn("2.0s", "emo:intro_dur:2.0", "schedule", e, style="success" if abs(e.intro_duration - 2.0) < 0.05 else "primary"),
+            icon_btn("3.0s", "emo:intro_dur:3.0", "schedule", e, style="success" if abs(e.intro_duration - 3.0) < 0.05 else "primary"),
+            icon_btn("5.0s", "emo:intro_dur:5.0", "schedule", e, style="success" if abs(e.intro_duration - 5.0) < 0.05 else "primary"),
+        ]
+        kb = [
+            [icon_btn(status_lbl, "emo:intro_toggle", "online" if e.intro_enabled else "pause", e, style="success" if e.intro_enabled else "danger")],
+            preset_row_1,
+            preset_row_2,
+            [icon_btn("Custom Timing", "emo:intro_dur_custom", "stats", e, style="primary")],
+            [icon_btn("Emojis Menu", "emo:menu", "back", e, style="primary"), icon_btn("Dashboard", "dash:home", "home", e, style="primary")],
+        ]
+        await self.ctx.bot.send_rich_panel(
             chat_id,
-            msg_id,
-            f"<b>{e.render_html('rocket')} /start Intro Emoji Editor</b>\n\n"
-            f"• Current: {cur_disp}\n"
-            "• Effect: <code>/start</code> karne par pehle yeh single emoji/sticker dikhega, ~2s baad delete hoga, phir dashboard animate hoke khulega!\n\n"
-            "Naya <b>Single Emoji</b>, <b>Telegram Premium Custom Emoji</b>, ya <b>Sticker</b> abhi bhejein:",
-            buttons=kb,
+            title="Intro Emoji Editor",
+            title_html=f"{e.render_html('rocket')} {to_sans_bold('/start Intro Emoji Editor')}",
+            table=tbl,
+            body="Naya Single Emoji, Telegram Premium Custom Emoji, ya Sticker abhi bhejein!",
+            body_html="Naya <b>Single Emoji</b>, <b>Telegram Premium Custom Emoji</b>, ya <b>Sticker</b> abhi bhejein:",
+            quote="Default OFF hai. ON karne par /start ke start me yeh emoji set timing tak dikhega, phir delete hoga, phir bold Welcome animation & Dashboard aayega.",
+            rows=kb,
+            replace_msg_id=msg_id,
         )
 
     async def _handle_message(self, message: Dict[str, Any]) -> None:
@@ -209,9 +302,15 @@ class Router:
         chat_id = int(chat.get("id", 0))
         msg_id = int(message.get("message_id", 0))
         text = str(message.get("text") or "").strip()
+        e = self.ctx.emojis
 
         if not await self.ctx.is_allowed(user_id, "any"):
-            await self.ctx.bot.send_message(chat_id, "⛔ Ye admin-only bot hai.")
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="Access Denied",
+                title_html=f"{e.render_html('ban')} {to_sans_bold('Access Denied')}",
+                body="Ye admin-only bot hai.",
+            )
             return
 
         if text.startswith("/start"):
@@ -235,8 +334,12 @@ class Router:
         if state == "set_global_dm":
             await self.ctx.db.set_setting("global_dm_reply", text[:600])
             self.ctx.clear_state(user_id)
-            await self.ctx.bot.send_message(
-                chat_id, "✅ Global DM Auto-Reply update ho gaya!", buttons=[[btn("🏠 Dashboard", "dash:home", style="success")]]
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="Updated",
+                title_html=f"{e.render_html('check')} {to_sans_bold('Global DM Updated')}",
+                body="Global DM Auto-Reply save ho gaya!",
+                rows=[[icon_btn("Dashboard", "dash:home", "home", e, style="success")]],
             )
         elif state == "set_log_channel":
             fwd_chat = (message.get("forward_origin") or {}).get("chat") or message.get("forward_from_chat")
@@ -246,17 +349,35 @@ class Router:
             elif text.lstrip("-").isdigit():
                 ch_id = int(text)
             if not ch_id:
-                await self.ctx.bot.send_message(chat_id, "❌ Log channel se message forward karein ya numeric channel ID bhejein.")
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Invalid Channel",
+                    title_html=f"{e.render_html('cancel')} {to_sans_bold('Invalid Channel')}",
+                    body="Log channel se message forward karein ya numeric channel ID bhejein.",
+                    rows=back_home_kb("set:backup_menu", e),
+                )
                 return
             await self.ctx.db.set_setting("log_channel_id", str(ch_id))
             self.ctx.clear_state(user_id)
-            await self.ctx.bot.send_message(
-                chat_id, f"✅ Log channel set: <code>{ch_id}</code>", buttons=[[btn("🏠 Dashboard", "dash:home", style="success")]]
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="Log Channel Set",
+                title_html=f"{e.render_html('check')} {to_sans_bold('Log Channel Set')}",
+                body=f"Channel ID: {ch_id}",
+                body_html=f"Channel ID: <code>{ch_id}</code>",
+                rows=[[icon_btn("Backup Menu", "set:backup_menu", "backup", e, style="primary"), icon_btn("Dashboard", "dash:home", "home", e, style="success")]],
             )
         elif state == "set_backup_restore":
             doc = message.get("document")
             if not doc:
-                await self.ctx.bot.send_message(chat_id, "⚠️ <code>bot_backup_state.json</code> file upload karein.")
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Upload Required",
+                    title_html=f"{e.render_html('warn')} {to_sans_bold('Upload Required')}",
+                    body="bot_backup_state.json file upload karein.",
+                    body_html="<code>bot_backup_state.json</code> file upload karein.",
+                    rows=back_home_kb("set:backup_menu", e),
+                )
                 return
             with tempfile.TemporaryDirectory() as tmpdir:
                 dest = Path(tmpdir) / "restore.json"
@@ -265,25 +386,53 @@ class Router:
             counts = await self.ctx.db.import_snapshot(snapshot)
             self.ctx.clear_state(user_id)
             await self.ctx.accounts.start_all()
-            await self.ctx.bot.send_message(
+            tbl = rich_table(
+                headers=[to_small_caps("Table"), to_small_caps("Restored")],
+                rows=[
+                    ((f"{e.get_unicode('accounts')} {to_small_caps('Accounts')}", f"{e.render_html('accounts')} {to_small_caps('Accounts')}"), str(counts["accounts"])),
+                    ((f"{e.get_unicode('group')} {to_small_caps('Groups')}", f"{e.render_html('group')} {to_small_caps('Groups')}"), str(counts["group_configs"])),
+                    ((f"{e.get_unicode('backup')} {to_small_caps('Settings')}", f"{e.render_html('backup')} {to_small_caps('Settings')}"), str(counts["settings"])),
+                ],
+            )
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                f"✅ <b>Backup Restored!</b>\nAccounts: {counts['accounts']} | Groups: {counts['group_configs']} | Settings: {counts['settings']}",
-                buttons=[[btn("🏠 Dashboard", "dash:home", style="success")]],
+                title="Backup Restored",
+                title_html=f"{e.render_html('check')} {to_sans_bold('Backup Restored!')}",
+                table=tbl,
+                rows=[[icon_btn("Dashboard", "dash:home", "home", e, style="success")]],
             )
         elif state == "adm_add_id":
             if not text.isdigit():
-                await self.ctx.bot.send_message(chat_id, "❌ Valid numeric Telegram User ID bhejein.")
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Invalid User ID",
+                    title_html=f"{e.render_html('cancel')} {to_sans_bold('Invalid User ID')}",
+                    body="Valid numeric Telegram User ID bhejein.",
+                    rows=back_home_kb("adm:list", e),
+                )
                 return
             uid = int(text)
             await self.ctx.db.upsert_sub_admin(uid, f"Admin {uid}", ["accounts", "tagger", "personas"])
             self.ctx.clear_state(user_id)
-            await self.ctx.bot.send_message(
-                chat_id, f"✅ Sub-admin <code>{uid}</code> added!", buttons=[[btn("👑 Manage Sub-Admins", "adm:list", style="success")]]
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="Sub-Admin Added",
+                title_html=f"{e.render_html('check')} {to_sans_bold('Sub-Admin Added')}",
+                body=f"Sub-admin {uid} added!",
+                body_html=f"Sub-admin <code>{uid}</code> added!",
+                rows=[[icon_btn("Manage Sub-Admins", "adm:list", "crown", e, style="success")]],
             )
         elif state == "emo_import_pack":
             short_name = extract_pack_short_name(text)
             if not short_name:
-                await self.ctx.bot.send_message(chat_id, "❌ Valid pack link bhejein (e.g. <code>https://t.me/addemoji/PackName</code>) ya short name.")
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Invalid Pack Link",
+                    title_html=f"{e.render_html('cancel')} {to_sans_bold('Invalid Pack Link')}",
+                    body="Valid pack link bhejein (e.g. https://t.me/addemoji/PackName) ya short name.",
+                    body_html="Valid pack link bhejein (e.g. <code>https://t.me/addemoji/PackName</code>) ya short name.",
+                    rows=back_home_kb("emo:menu", e),
+                )
                 return
             try:
                 sset = await self.ctx.bot.get_sticker_set(short_name)
@@ -296,29 +445,48 @@ class Router:
                 stats = self.ctx.emojis.add_pairs(pairs)
                 await self.ctx.emojis.save()
                 self.ctx.clear_state(user_id)
-                await self.ctx.bot.send_message(
+                await self.ctx.bot.send_rich_panel(
                     chat_id,
-                    f"✅ Pack <b>{html.escape(short_name)}</b> se <b>{stats['added']}</b> custom emojis save hue!\n"
-                    f"🎯 <b>{stats['matched_slots']}</b> UI slots exact meaning ke hisaab se auto-bind hue (zero random emojis!).\n"
-                    "<i>Baaki slots apni clean default emoji pe hain — chaho to 'Bind Exact Slot' se manually set kar lo.</i>",
-                    buttons=[[btn("📌 Bind Exact Slot", "emo:slots", style="success"), btn("✨ Emojis Menu", "emo:menu")]],
+                    title="Pack Imported",
+                    title_html=f"{e.render_html('check')} {to_sans_bold('Pack Imported!')}",
+                    body=f"Pack {short_name} se {stats['added']} custom emojis save hue! {stats['matched_slots']} slots auto-matched.",
+                    body_html=(
+                        f"Pack <b>{html.escape(short_name)}</b> se <b>{stats['added']}</b> custom emojis save hue!<br>"
+                        f"{e.render_html('target')} <b>{stats['matched_slots']}</b> UI slots exact meaning ke hisaab se auto-bind hue."
+                    ),
+                    quote="Baaki slots clean defaults pe hain — chaho to 'Edit All Emojis' se manually bind kar lo.",
+                    rows=[[icon_btn("Edit All Emojis", "emo:edit:0", "emoji", e, style="success"), icon_btn("Emojis Menu", "emo:menu", "spark", e, style="primary")]],
                 )
             except Exception as exc:
-                await self.ctx.bot.send_message(
-                    chat_id, f"❌ Pack fetch error: <code>{html.escape(str(exc))}</code>", buttons=back_home_kb("emo:menu")
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Pack Fetch Error",
+                    title_html=f"{e.render_html('cancel')} {to_sans_bold('Pack Fetch Error')}",
+                    body=str(exc),
+                    body_html=f"<code>{html.escape(str(exc))}</code>",
+                    rows=back_home_kb("emo:menu", e),
                 )
         elif state == "emo_import_msg":
             pairs = extract_custom_emojis_from_message(message)
             if not pairs:
-                await self.ctx.bot.send_message(chat_id, "⚠️ Is message me koi Telegram Premium custom emoji nahi mila.")
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="No Custom Emojis",
+                    title_html=f"{e.render_html('warn')} {to_sans_bold('No Custom Emojis')}",
+                    body="Is message me koi Telegram Premium custom emoji nahi mila.",
+                    rows=back_home_kb("emo:menu", e),
+                )
                 return
             stats = self.ctx.emojis.add_pairs(pairs)
             await self.ctx.emojis.save()
             self.ctx.clear_state(user_id)
-            await self.ctx.bot.send_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                f"✅ <b>{stats['added']}</b> custom emojis saved, <b>{stats['matched_slots']}</b> meaning-matched slots updated!",
-                buttons=[[btn("📌 Bind Exact Slot", "emo:slots", style="success"), btn("✨ Emojis Menu", "emo:menu")]],
+                title="Emojis Saved",
+                title_html=f"{e.render_html('check')} {to_sans_bold('Emojis Saved!')}",
+                body=f"{stats['added']} custom emojis saved, {stats['matched_slots']} meaning-matched slots updated!",
+                body_html=f"<b>{stats['added']}</b> custom emojis saved, <b>{stats['matched_slots']}</b> meaning-matched slots updated!",
+                rows=[[icon_btn("Edit All Emojis", "emo:edit:0", "emoji", e, style="success"), icon_btn("Emojis Menu", "emo:menu", "spark", e, style="primary")]],
             )
         elif state.startswith("emo_bind:"):
             parts = state.split(":")
@@ -328,10 +496,13 @@ class Router:
                 self.ctx.emojis.clear_slot(slot)
                 await self.ctx.emojis.save()
                 self.ctx.clear_state(user_id)
-                await self.ctx.bot.send_message(
+                await self.ctx.bot.send_rich_panel(
                     chat_id,
-                    f"✅ Slot <b>{html.escape(SLOT_LABELS.get(slot, slot))}</b> default pe reset ho gaya.",
-                    buttons=[[btn("🔙 Emoji List", f"emo:edit:{page_s}", style="primary")]],
+                    title="Slot Reset",
+                    title_html=f"{e.render_html('check')} {to_sans_bold('Slot Reset')}",
+                    body=f"Slot {SLOT_LABELS.get(slot, slot)} default pe reset ho gaya.",
+                    body_html=f"Slot <b>{html.escape(SLOT_LABELS.get(slot, slot))}</b> default pe reset ho gaya.",
+                    rows=[[icon_btn("Emoji List", f"emo:edit:{page_s}", "back", e, style="primary")]],
                 )
                 return
             pairs = extract_custom_emojis_from_message(message)
@@ -341,18 +512,25 @@ class Router:
             elif text:
                 self.ctx.emojis.set_slot_unicode(slot, text)
             else:
-                await self.ctx.bot.send_message(
+                await self.ctx.bot.send_rich_panel(
                     chat_id,
-                    "⚠️ Ek Telegram Premium custom emoji, custom-emoji sticker, ya normal emoji bhejein (ya <code>CLEAR</code> likhein).",
+                    title="Invalid Emoji",
+                    title_html=f"{e.render_html('warn')} {to_sans_bold('Invalid Emoji')}",
+                    body="Ek Telegram Premium custom emoji, custom-emoji sticker, ya normal emoji bhejein (ya CLEAR likhein).",
+                    body_html="Ek Telegram Premium custom emoji, custom-emoji sticker, ya normal emoji bhejein (ya <code>CLEAR</code> likhein).",
+                    rows=back_home_kb(f"emo:edit:{page_s}", e),
                 )
                 return
             await self.ctx.emojis.save()
             self.ctx.clear_state(user_id)
             rendered = self.ctx.emojis.render_html(slot)
-            await self.ctx.bot.send_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                f"✅ Slot <b>{html.escape(SLOT_LABELS.get(slot, slot))}</b> updated to {rendered}!",
-                buttons=[[btn("🔙 Emoji List", f"emo:edit:{page_s}", style="success"), btn("🏠 Dashboard", "dash:home")]],
+                title="Slot Updated",
+                title_html=f"{e.render_html('check')} {to_sans_bold('Slot Updated!')}",
+                body=f"Slot {SLOT_LABELS.get(slot, slot)} updated!",
+                body_html=f"Slot <b>{html.escape(SLOT_LABELS.get(slot, slot))}</b> updated to {rendered}!",
+                rows=[[icon_btn("Emoji List", f"emo:edit:{page_s}", "back", e, style="success"), icon_btn("Dashboard", "dash:home", "home", e, style="primary")]],
             )
         elif state == "emo_set_intro":
             pairs = extract_custom_emojis_from_message(message)
@@ -368,20 +546,66 @@ class Router:
                 self.ctx.emojis.intro_emoji_html = html.escape(text[:16])
                 self.ctx.emojis.intro_sticker_id = ""
             else:
-                await self.ctx.bot.send_message(chat_id, "⚠️ Valid emoji, Premium custom emoji, ya sticker bhejein!")
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Invalid Intro Emoji",
+                    title_html=f"{e.render_html('warn')} {to_sans_bold('Invalid Intro Emoji')}",
+                    body="Valid emoji, Premium custom emoji, ya sticker bhejein!",
+                    rows=back_home_kb("emo:intro", e),
+                )
                 return
             self.ctx.emojis.intro_enabled = True
             await self.ctx.emojis.save()
             self.ctx.clear_state(user_id)
-            await self.ctx.bot.send_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                "✅ <b>/start Intro Emoji</b> saved &amp; enabled!",
-                buttons=[[btn("✨ Emojis Menu", "emo:menu", style="success"), btn("🏠 Dashboard", "dash:home")]],
+                title="Intro Emoji Saved",
+                title_html=f"{e.render_html('check')} {to_sans_bold('Intro Emoji Saved!')}",
+                body=f"/start Intro Emoji save & enable ho gaya ({self.ctx.emojis.intro_duration:.1f}s)!",
+                rows=[[icon_btn("Intro Settings", "emo:intro", "rocket", e, style="success"), icon_btn("Dashboard", "dash:home", "home", e, style="primary")]],
+            )
+        elif state == "emo_set_intro_dur":
+            try:
+                dur = float(text.lower().rstrip("s").strip())
+            except ValueError:
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Invalid Timing",
+                    title_html=f"{e.render_html('warn')} {to_sans_bold('Invalid Timing')}",
+                    body="0.5 se 10 ke beech seconds bhejein (e.g. 1.5, 2, 3.5).",
+                    rows=back_home_kb("emo:intro", e),
+                )
+                return
+            if not 0.5 <= dur <= 10.0:
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Out of Range",
+                    title_html=f"{e.render_html('warn')} {to_sans_bold('Timing Out of Range')}",
+                    body="Timing 0.5s se 10.0s ke beech honi chahiye.",
+                    rows=back_home_kb("emo:intro", e),
+                )
+                return
+            self.ctx.emojis.intro_duration = round(dur, 1)
+            await self.ctx.emojis.save()
+            self.ctx.clear_state(user_id)
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="Timing Updated",
+                title_html=f"{e.render_html('check')} {to_sans_bold('Timing Updated!')}",
+                body=f"Intro Emoji timing set to {self.ctx.emojis.intro_duration:.1f}s!",
+                body_html=f"Intro Emoji timing set to <b>{self.ctx.emojis.intro_duration:.1f}s</b>!",
+                rows=[[icon_btn("Intro Settings", "emo:intro", "rocket", e, style="success"), icon_btn("Dashboard", "dash:home", "home", e, style="primary")]],
             )
         elif state in {"emo_set_welcome", "emo_set_done"}:
             stk = message.get("sticker")
             if not stk or not stk.get("file_id"):
-                await self.ctx.bot.send_message(chat_id, "⚠️ Koi bhi Telegram sticker send/forward karein!")
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Sticker Required",
+                    title_html=f"{e.render_html('warn')} {to_sans_bold('Sticker Required')}",
+                    body="Koi bhi Telegram sticker send/forward karein!",
+                    rows=back_home_kb("emo:menu", e),
+                )
                 return
             if state == "emo_set_welcome":
                 self.ctx.emojis.welcome_sticker_id = str(stk["file_id"])
@@ -391,10 +615,12 @@ class Router:
                 lbl = "Tag-Done Sticker"
             await self.ctx.emojis.save()
             self.ctx.clear_state(user_id)
-            await self.ctx.bot.send_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                f"✅ <b>{lbl}</b> set ho gaya!",
-                buttons=[[btn("✨ Open Emojis Menu", "emo:menu", style="success")]],
+                title="Sticker Saved",
+                title_html=f"{e.render_html('check')} {to_sans_bold(f'{lbl} Saved!')}",
+                body=f"{lbl} set ho gaya!",
+                rows=[[icon_btn("Emojis Menu", "emo:menu", "spark", e, style="success"), icon_btn("Dashboard", "dash:home", "home", e, style="primary")]],
             )
 
     async def _handle_callback(self, cb: Dict[str, Any]) -> None:
@@ -404,6 +630,7 @@ class Router:
         chat_id = int((msg.get("chat") or {}).get("id", 0))
         msg_id = int(msg.get("message_id", 0))
         data = str(cb.get("data") or "")
+        e = self.ctx.emojis
 
         if not await self.ctx.is_allowed(user_id, "any"):
             await self.ctx.bot.answer_callback(cb_id, "Admin only!", show_alert=True)
@@ -439,11 +666,15 @@ class Router:
             curr = await self.ctx.db.get_setting("global_dm_reply", self.ctx.settings.default_global_dm_reply)
             self.ctx.states[user_id] = "set_global_dm"
             await self.ctx.bot.answer_callback(cb_id)
-            await self.ctx.bot.edit_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                msg_id,
-                f"<b>Global Default DM Auto-Reply</b>\n\nCurrent:\n<i>{html.escape(curr or '')}</i>\n\nNaya global message bhejein:",
-                buttons=back_home_kb(),
+                title="Global DM Auto-Reply",
+                title_html=f"{e.render_html('dm')} {to_sans_bold('Global DM Auto-Reply')}",
+                quote=curr or "(Not set)",
+                quote_html=f"<i>{html.escape(curr or '(Not set)')}</i>",
+                body="Naya global DM reply message bhejein:",
+                rows=back_home_kb("dash:home", e),
+                replace_msg_id=msg_id,
             )
         elif data == "set:backup_menu":
             if not await self.ctx.is_allowed(user_id, "backup"):
@@ -451,17 +682,36 @@ class Router:
                 return
             ch = await self.ctx.backup.get_log_channel()
             interval = await self.ctx.db.get_setting("backup_interval_mins", "0")
+            tbl = rich_table(
+                headers=[to_small_caps("Setting"), to_small_caps("Value")],
+                rows=[
+                    ((f"{e.get_unicode('log')} {to_small_caps('Log Channel')}", f"{e.render_html('log')} {to_small_caps('Log Channel')}"), (str(ch or "Not set"), f"<code>{html.escape(str(ch or 'Not set'))}</code>")),
+                    ((f"{e.get_unicode('schedule')} {to_small_caps('Auto-Backup')}", f"{e.render_html('schedule')} {to_small_caps('Auto-Backup')}"), (f"{interval} mins", f"<b>{html.escape(str(interval))} mins</b>")),
+                ],
+            )
             kb = [
-                [btn("📤 Send Dual Backup Now", "set:backup_now", style="success"), btn("♻️ Restore JSON", "set:backup_restore")],
-                [btn("⏱ Auto: OFF", "set:bkp_int:0", style="danger"), btn("60m", "set:bkp_int:60"), btn("6h", "set:bkp_int:360")],
-                [btn("🛠️ Set Log Channel", "set:log_ch"), btn("🏠 Dashboard", "dash:home")],
+                [
+                    icon_btn("Send Dual Backup", "set:backup_now", "backup", e, style="success"),
+                    icon_btn("Restore JSON", "set:backup_restore", "restore", e, style="primary"),
+                ],
+                [
+                    icon_btn("Auto: OFF", "set:bkp_int:0", "pause", e, style="danger"),
+                    icon_btn("60m", "set:bkp_int:60", "schedule", e, style="primary"),
+                    icon_btn("6h", "set:bkp_int:360", "schedule", e, style="primary"),
+                ],
+                [
+                    icon_btn("Set Log Channel", "set:log_ch", "log", e, style="primary"),
+                    icon_btn("Dashboard", "dash:home", "home", e, style="primary"),
+                ],
             ]
             await self.ctx.bot.answer_callback(cb_id)
-            await self.ctx.bot.edit_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                msg_id,
-                f"<b>Backup & Log Channel</b>\n\n• Log Channel: <code>{ch or 'Not set'}</code>\n• Auto-Backup: <b>{interval} mins</b>",
-                buttons=kb,
+                title="Backup & Log Channel",
+                title_html=f"{e.render_html('backup')} {to_sans_bold('Backup & Log Channel')}",
+                table=tbl,
+                rows=kb,
+                replace_msg_id=msg_id,
             )
         elif data == "set:backup_now":
             await self.ctx.bot.answer_callback(cb_id, "Sending backup...")
@@ -471,50 +721,94 @@ class Router:
             mins = data.split(":")[2]
             await self.ctx.db.set_setting("backup_interval_mins", mins)
             await self.ctx.bot.answer_callback(cb_id, f"Auto-backup set to {mins}m")
+            await self._handle_callback({**cb, "data": "set:backup_menu"})
         elif data == "set:log_ch":
             self.ctx.states[user_id] = "set_log_channel"
             await self.ctx.bot.answer_callback(cb_id)
-            await self.ctx.bot.edit_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                msg_id,
-                "Log channel se koi ek message forward karein (ya channel ID bhejein):",
-                buttons=back_home_kb("set:backup_menu"),
+                title="Set Log Channel",
+                title_html=f"{e.render_html('log')} {to_sans_bold('Set Log Channel')}",
+                body="Log channel se koi ek message forward karein ya numeric channel ID bhejein:",
+                rows=back_home_kb("set:backup_menu", e),
+                replace_msg_id=msg_id,
             )
         elif data == "set:backup_restore":
             self.ctx.states[user_id] = "set_backup_restore"
             await self.ctx.bot.answer_callback(cb_id)
-            await self.ctx.bot.edit_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                msg_id,
-                "<code>bot_backup_state.json</code> file yahan upload karein:",
-                buttons=back_home_kb("set:backup_menu"),
+                title="Restore Backup JSON",
+                title_html=f"{e.render_html('restore')} {to_sans_bold('Restore Backup JSON')}",
+                body="bot_backup_state.json file yahan upload karein:",
+                body_html="<code>bot_backup_state.json</code> file yahan upload karein:",
+                rows=back_home_kb("set:backup_menu", e),
+                replace_msg_id=msg_id,
             )
         elif data == "adm:list":
             if not await self.ctx.is_allowed(user_id, "admins"):
                 await self.ctx.bot.answer_callback(cb_id, "Permission denied", show_alert=True)
                 return
             admins = await self.ctx.db.list_sub_admins()
-            kb = [[btn(f"👤 {a['user_id']} ({len(a['permissions'])} perms)", f"adm:edit:{a['user_id']}")] for a in admins]
-            kb.append([btn("➕ Add Sub-Admin", "adm:add", style="success"), btn("🏠 Dashboard", "dash:home")])
+            tbl = rich_table(
+                headers=[to_small_caps("User ID"), to_small_caps("Perms")],
+                rows=[
+                    ((f"{e.get_unicode('accounts')} {a['user_id']}", f"{e.render_html('accounts')} <code>{a['user_id']}</code>"), f"{len(a['permissions'])}")
+                    for a in admins
+                ],
+            ) if admins else None
+            kb = [[icon_btn(f"{a['user_id']} ({len(a['permissions'])})", f"adm:edit:{a['user_id']}", "accounts", e, style="primary")] for a in admins]
+            kb.append([
+                icon_btn("Add Sub-Admin", "adm:add", "add", e, style="success"),
+                icon_btn("Dashboard", "dash:home", "home", e, style="primary"),
+            ])
             await self.ctx.bot.answer_callback(cb_id)
-            await self.ctx.bot.edit_message(
-                chat_id, msg_id, f"<b>Sub-Admins ({len(admins)})</b>\nTap to toggle permissions:", buttons=kb
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title=f"Sub-Admins ({len(admins)})",
+                title_html=f"{e.render_html('crown')} {to_sans_bold(f'Sub-Admins ({len(admins)})')}",
+                table=tbl,
+                body="Tap karke permissions toggle karein." if admins else "Abhi koi sub-admin nahi hai.",
+                rows=kb,
+                replace_msg_id=msg_id,
             )
         elif data == "adm:add":
             self.ctx.states[user_id] = "adm_add_id"
             await self.ctx.bot.answer_callback(cb_id)
-            await self.ctx.bot.edit_message(chat_id, msg_id, "Naye Sub-Admin ka numeric User ID bhejein:", buttons=back_home_kb("adm:list"))
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="Add Sub-Admin",
+                title_html=f"{e.render_html('add')} {to_sans_bold('Add Sub-Admin')}",
+                body="Naye Sub-Admin ka numeric User ID bhejein:",
+                rows=back_home_kb("adm:list", e),
+                replace_msg_id=msg_id,
+            )
         elif data.startswith("adm:edit:"):
             target_uid = int(data.split(":")[2])
             perms = set(await self.ctx.db.get_sub_admin_perms(target_uid) or [])
             kb = [
-                [btn(f"{'✅' if code in perms else '❌'} {label}", f"adm:tgl:{target_uid}:{code}", style="success" if code in perms else "primary")]
+                [
+                    icon_btn(
+                        label,
+                        f"adm:tgl:{target_uid}:{code}",
+                        "check" if code in perms else "cancel",
+                        e,
+                        style="success" if code in perms else "primary",
+                    )
+                ]
                 for code, label in ADMIN_PERMISSIONS
             ]
-            kb.append([btn("🗑 Remove Sub-Admin", f"adm:del:{target_uid}", style="danger")])
-            kb.append([btn("🔙 Sub-Admins", "adm:list")])
+            kb.append([icon_btn("Remove Sub-Admin", f"adm:del:{target_uid}", "trash", e, style="danger")])
+            kb.append([icon_btn("Sub-Admins", "adm:list", "back", e, style="primary"), icon_btn("Dashboard", "dash:home", "home", e, style="primary")])
             await self.ctx.bot.answer_callback(cb_id)
-            await self.ctx.bot.edit_message(chat_id, msg_id, f"<b>Permissions for {target_uid}</b>", buttons=kb)
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title=f"Permissions: {target_uid}",
+                title_html=f"{e.render_html('admin')} {to_sans_bold(f'Permissions: {target_uid}')}",
+                body="Tap karke permission ON/OFF karein.",
+                rows=kb,
+                replace_msg_id=msg_id,
+            )
         elif data.startswith("adm:tgl:"):
             _, _, uid_s, code = data.split(":")
             target_uid = int(uid_s)
@@ -532,20 +826,25 @@ class Router:
         elif data == "emo:import_pack":
             self.ctx.states[user_id] = "emo_import_pack"
             await self.ctx.bot.answer_callback(cb_id)
-            await self.ctx.bot.edit_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                msg_id,
-                "<b>Import Custom Emoji Pack</b>\n\nKoi bhi Telegram emoji pack link bhejein (e.g. <code>https://t.me/addemoji/PackName</code>):",
-                buttons=back_home_kb("emo:menu"),
+                title="Import Emoji Pack",
+                title_html=f"{e.render_html('add')} {to_sans_bold('Import Custom Emoji Pack')}",
+                body="Koi bhi Telegram emoji pack link bhejein (e.g. https://t.me/addemoji/PackName):",
+                body_html="Koi bhi Telegram emoji pack link bhejein (e.g. <code>https://t.me/addemoji/PackName</code>):",
+                rows=back_home_kb("emo:menu", e),
+                replace_msg_id=msg_id,
             )
         elif data == "emo:import_msg":
             self.ctx.states[user_id] = "emo_import_msg"
             await self.ctx.bot.answer_callback(cb_id)
-            await self.ctx.bot.edit_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                msg_id,
-                "<b>Send Custom Emojis</b>\n\nEk hi message me apne favorite Telegram Premium custom emojis bhej dein—bot unke real IDs auto-extract karke buttons &amp; rich messages me laga dega!",
-                buttons=back_home_kb("emo:menu"),
+                title="Smart Match Emojis",
+                title_html=f"{e.render_html('spark')} {to_sans_bold('Send Custom Emojis')}",
+                body="Ek hi message me apne favorite Telegram Premium custom emojis bhej dein—bot unke real IDs auto-extract karke matching slots me laga dega!",
+                rows=back_home_kb("emo:menu", e),
+                replace_msg_id=msg_id,
             )
         elif data == "emo:slots":
             await self.ctx.bot.answer_callback(cb_id)
@@ -561,15 +860,19 @@ class Router:
             self.ctx.states[user_id] = f"emo_bind:{slot}:{page_s}"
             await self.ctx.bot.answer_callback(cb_id)
             cur = self.ctx.emojis.render_html(slot)
-            await self.ctx.bot.edit_message(
+            await self.ctx.bot.send_rich_panel(
                 chat_id,
-                msg_id,
-                f"<b>Edit Emoji: {html.escape(slot.upper())}</b>\n"
-                f"📍 {html.escape(SLOT_LABELS.get(slot, slot))}\n"
-                f"🔹 Current: {cur}\n\n"
-                "Naya <b>Premium Custom Emoji</b>, <b>Custom Emoji Sticker</b>, ya <b>normal emoji</b> bhejein!\n"
-                "<i>(Default Unicode pe wapas jaane ke liye <code>CLEAR</code> likhein.)</i>",
-                buttons=back_home_kb(f"emo:edit:{page_s}"),
+                title=f"Edit Emoji: {slot.upper()}",
+                title_html=f"{cur} {to_sans_bold(f'Edit Emoji: {slot.upper()}')}",
+                body=f"Location: {SLOT_LABELS.get(slot, slot)}. Naya Premium Custom Emoji, Sticker, ya normal emoji bhejein!",
+                body_html=(
+                    f"{e.render_html('pin')} {html.escape(SLOT_LABELS.get(slot, slot))}<br>"
+                    f"Current: {cur}<br><br>"
+                    "Naya <b>Premium Custom Emoji</b>, <b>Custom Emoji Sticker</b>, ya <b>normal emoji</b> bhejein!"
+                ),
+                quote="Default Unicode pe wapas jaane ke liye CLEAR likhein.",
+                rows=back_home_kb(f"emo:edit:{page_s}", e),
+                replace_msg_id=msg_id,
             )
         elif data == "emo:intro":
             self.ctx.states[user_id] = "emo_set_intro"
@@ -582,6 +885,26 @@ class Router:
                 cb_id, f"Intro Emoji: {'ON' if self.ctx.emojis.intro_enabled else 'OFF'}", show_alert=True
             )
             await self.show_intro_emoji_menu(chat_id, msg_id)
+        elif data.startswith("emo:intro_dur:"):
+            try:
+                dur = max(0.5, min(10.0, float(data.split(":")[2])))
+            except (IndexError, ValueError):
+                dur = 1.8
+            self.ctx.emojis.intro_duration = round(dur, 1)
+            await self.ctx.emojis.save()
+            await self.ctx.bot.answer_callback(cb_id, f"Intro timing: {self.ctx.emojis.intro_duration:.1f}s")
+            await self.show_intro_emoji_menu(chat_id, msg_id)
+        elif data == "emo:intro_dur_custom":
+            self.ctx.states[user_id] = "emo_set_intro_dur"
+            await self.ctx.bot.answer_callback(cb_id)
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="Custom Intro Timing",
+                title_html=f"{e.render_html('schedule')} {to_sans_bold('Custom Intro Timing')}",
+                body="Seconds me timing bhejein (0.5 se 10.0 tak, jaise 1.5, 2, ya 4):",
+                rows=back_home_kb("emo:intro", e),
+                replace_msg_id=msg_id,
+            )
         elif data == "emo:autofill":
             bound = self.ctx.emojis.match_pool_semantically()
             await self.ctx.emojis.save()
@@ -594,14 +917,24 @@ class Router:
         elif data == "emo:set_welcome":
             self.ctx.states[user_id] = "emo_set_welcome"
             await self.ctx.bot.answer_callback(cb_id)
-            await self.ctx.bot.edit_message(
-                chat_id, msg_id, "🎉 Koi bhi Premium/animated sticker bhejein jo <b>/start</b> pe dikhe:", buttons=back_home_kb("emo:menu")
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="Welcome Sticker",
+                title_html=f"{e.render_html('fire')} {to_sans_bold('Set Welcome Sticker')}",
+                body="Koi bhi Premium/animated sticker bhejein jo /start pe dikhe:",
+                rows=back_home_kb("emo:menu", e),
+                replace_msg_id=msg_id,
             )
         elif data == "emo:set_done":
             self.ctx.states[user_id] = "emo_set_done"
             await self.ctx.bot.answer_callback(cb_id)
-            await self.ctx.bot.edit_message(
-                chat_id, msg_id, "🚀 Koi bhi Premium/animated sticker bhejein jo <b>Tagging Complete</b> hone pe bheja jaye:", buttons=back_home_kb("emo:menu")
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="Tag-Done Sticker",
+                title_html=f"{e.render_html('rocket')} {to_sans_bold('Set Tag-Done Sticker')}",
+                body="Koi bhi Premium/animated sticker bhejein jo Tagging Complete hone pe bheja jaye:",
+                rows=back_home_kb("emo:menu", e),
+                replace_msg_id=msg_id,
             )
         elif data == "emo:clear":
             await self.ctx.emojis.clear()
