@@ -80,6 +80,9 @@ class Router:
         ]
 
         action_rows, control_rows = dashboard_button_groups(paused, anim_on, emojis=e)
+        vid_id = (await self.ctx.db.get_setting("dashboard_video_file_id", "")) or ""
+        vid_on = await self.ctx.get_bool_setting("dashboard_video_enabled", False)
+        vid_kind = (await self.ctx.db.get_setting("dashboard_video_kind", "video")) or "video"
         blocks = build_rich_dashboard(
             title=title_plain,
             subtitle=sub_plain,
@@ -91,9 +94,56 @@ class Router:
             note_html=note_html,
             action_rows=action_rows,
             control_rows=control_rows,
+            hero_video_file_id=vid_id if vid_on else "",
+            hero_video_kind=vid_kind,
         )
         kb = action_rows + control_rows
         return blocks, kb
+
+    async def show_video_menu(self, chat_id: int, msg_id: int | None = None) -> None:
+        e = self.ctx.emojis
+        vid_id = (await self.ctx.db.get_setting("dashboard_video_file_id", "")) or ""
+        vid_on = await self.ctx.get_bool_setting("dashboard_video_enabled", False)
+        vid_kind = (await self.ctx.db.get_setting("dashboard_video_kind", "video")) or "video"
+        status_txt = "Set" if vid_id else "Not Set"
+        disp_txt = "ON" if (vid_id and vid_on) else "OFF"
+        type_txt = "GIF / Animation" if vid_kind == "animation" else "MP4 Video"
+        tbl = rich_table(
+            headers=[to_small_caps("Setting"), to_small_caps("Value")],
+            rows=[
+                (
+                    (f"{e.get_unicode('media')} {to_small_caps('Video')}", f"{e.render_html('media')} {to_small_caps('Video')}"),
+                    (status_txt, f"<b>{status_txt}</b>"),
+                ),
+                (
+                    (f"{e.get_unicode('online' if (vid_id and vid_on) else 'pause')} {to_small_caps('Display')}", f"{e.render_html('online' if (vid_id and vid_on) else 'pause')} {to_small_caps('Display')}"),
+                    (disp_txt, f"<b>{disp_txt}</b>"),
+                ),
+                (
+                    (f"{e.get_unicode('spark')} {to_small_caps('Format')}", f"{e.render_html('spark')} {to_small_caps('Format')}"),
+                    (type_txt if vid_id else "—", f"<b>{type_txt if vid_id else '—'}</b>"),
+                ),
+            ],
+        )
+        kb: List[List[Dict[str, Any]]] = [
+            [icon_btn("Upload / Change Video", "vid:upload", "media", e, style="success")],
+        ]
+        if vid_id:
+            kb.append([
+                icon_btn(f"Video: {'ON' if vid_on else 'OFF'}", "vid:toggle", "online" if vid_on else "pause", e, style="success" if vid_on else "danger"),
+                icon_btn("Preview", "vid:preview", "fire", e, style="primary"),
+            ])
+            kb.append([icon_btn("Remove Video", "vid:remove", "trash", e, style="danger")])
+        kb.append([icon_btn("Dashboard", "dash:home", "home", e, style="primary")])
+        await self.ctx.bot.send_rich_panel(
+            chat_id,
+            title="Dashboard Video",
+            title_html=f"{e.render_html('media')} {to_sans_bold('Dashboard Video Manager')}",
+            table=tbl,
+            quote="Yeh video main headline ke thik neeche show hogi. Bot DM me seedha koi bhi MP4 video ya GIF/animation upload kar sakte ho!",
+            rows=kb,
+            replace_msg_id=msg_id,
+        )
 
     async def _play_intro_emoji(self, chat_id: int) -> None:
         e = self.ctx.emojis
@@ -619,6 +669,44 @@ class Router:
                 body=f"{lbl} set ho gaya!",
                 rows=[[icon_btn("Emojis Menu", "emo:menu", "spark", e, style="success"), icon_btn("Dashboard", "dash:home", "home", e, style="primary")]],
             )
+        elif state == "vid_waiting_upload":
+            vid_obj = message.get("video")
+            anim_obj = message.get("animation")
+            doc_obj = message.get("document")
+            file_id = ""
+            kind = "video"
+            if vid_obj and vid_obj.get("file_id"):
+                file_id = str(vid_obj["file_id"])
+                kind = "video"
+            elif anim_obj and anim_obj.get("file_id"):
+                file_id = str(anim_obj["file_id"])
+                kind = "animation"
+            elif doc_obj and doc_obj.get("file_id") and str(doc_obj.get("mime_type", "")).startswith("video/"):
+                file_id = str(doc_obj["file_id"])
+                kind = "video"
+            if not file_id:
+                await self.ctx.bot.send_rich_panel(
+                    chat_id,
+                    title="Video Required",
+                    title_html=f"{e.render_html('warn')} {to_sans_bold('Video Required')}",
+                    body="Koi bhi MP4 video ya GIF/animation send karein!",
+                    rows=back_home_kb("vid:menu", e),
+                )
+                return
+            await self.ctx.db.set_setting("dashboard_video_file_id", file_id)
+            await self.ctx.db.set_setting("dashboard_video_kind", kind)
+            await self.ctx.db.set_setting("dashboard_video_enabled", "1")
+            self.ctx.clear_state(user_id)
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="Video Saved!",
+                title_html=f"{e.render_html('check')} {to_sans_bold('Dashboard Video Saved!')}",
+                body="Video main headline ke thik neeche ON ho gayi hai! Neeche se dashboard dekh sakte ho.",
+                rows=[
+                    [icon_btn("View Dashboard", "dash:home", "home", e, style="success")],
+                    [icon_btn("Video Settings", "vid:menu", "media", e, style="primary")],
+                ],
+            )
 
     async def _handle_callback(self, cb: Dict[str, Any]) -> None:
         cb_id = str(cb["id"])
@@ -643,6 +731,37 @@ class Router:
             await self.ctx.bot.answer_callback(cb_id)
             await self.ctx.bot.delete_message(chat_id, msg_id)
             await self.show_dashboard(chat_id, animate=False)
+        elif data == "vid:menu":
+            self.ctx.clear_state(user_id)
+            await self.ctx.bot.answer_callback(cb_id)
+            await self.show_video_menu(chat_id, msg_id)
+        elif data == "vid:upload":
+            self.ctx.states[user_id] = "vid_waiting_upload"
+            await self.ctx.bot.answer_callback(cb_id)
+            await self.ctx.bot.send_rich_panel(
+                chat_id,
+                title="Upload Dashboard Video",
+                title_html=f"{e.render_html('media')} {to_sans_bold('Upload Dashboard Video')}",
+                body="Abhi is DM me koi bhi MP4 Video ya GIF/Animation bhejein — send karte hi dashboard headline ke thik neeche set ho jayegi!",
+                rows=back_home_kb("vid:menu", e),
+                replace_msg_id=msg_id,
+            )
+        elif data == "vid:toggle":
+            curr = await self.ctx.get_bool_setting("dashboard_video_enabled", False)
+            await self.ctx.db.set_setting("dashboard_video_enabled", "0" if curr else "1")
+            await self.ctx.bot.answer_callback(cb_id, f"Dashboard Video: {'OFF' if curr else 'ON'}", show_alert=True)
+            await self.show_video_menu(chat_id, msg_id)
+        elif data == "vid:preview":
+            vid_id = (await self.ctx.db.get_setting("dashboard_video_file_id", "")) or ""
+            vid_kind = (await self.ctx.db.get_setting("dashboard_video_kind", "video")) or "video"
+            await self.ctx.bot.answer_callback(cb_id, "Sending preview..." if vid_id else "No video set!")
+            if vid_id:
+                await self.ctx.bot.send_media(chat_id, vid_id, kind=vid_kind, caption="🎬 <b>Current Dashboard Video Preview</b>")
+        elif data == "vid:remove":
+            await self.ctx.db.set_setting("dashboard_video_file_id", "")
+            await self.ctx.db.set_setting("dashboard_video_enabled", "0")
+            await self.ctx.bot.answer_callback(cb_id, "Dashboard video removed!", show_alert=True)
+            await self.show_video_menu(chat_id, msg_id)
         elif data == "dash:pause_all":
             await self.ctx.accounts.set_global_paused(True)
             await self.ctx.bot.answer_callback(cb_id, "All AI replies paused!", show_alert=True)

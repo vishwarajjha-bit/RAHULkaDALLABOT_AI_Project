@@ -30,6 +30,7 @@ from services.bot_api import (
     build_rich_panel,
     build_welcome_animation_frames,
     chunk_reveal_frames,
+    extract_rich_media,
     rich_table,
     to_sans_bold,
     to_small_caps,
@@ -263,6 +264,39 @@ class TestPromptsAndBotAPI(unittest.TestCase):
             self.assertLess(len(a), len(b))
         self.assertEqual(len(erase), len(reveal) - 1)
         self.assertEqual(erase[-1], reveal[0])
+
+    def test_dashboard_hero_video_below_headline(self) -> None:
+        blocks = build_rich_dashboard(
+            title="AI Group Controller",
+            subtitle="Sub line",
+            metrics=[("Status", "Active")],
+            hero_video_file_id="BAACAgUAAxkBAAtestvid",
+            hero_video_kind="video",
+        )
+        # Video block MUST be placed directly after main H1 headline
+        self.assertEqual(blocks[0]["type"], "section_heading")
+        self.assertEqual(blocks[1]["type"], "video")
+        self.assertEqual(blocks[2]["type"], "paragraph")
+
+        rich_html = blocks_to_rich_html(blocks)
+        h1_pos = rich_html.find("<h1>")
+        vid_pos = rich_html.find('<video src="tg://video?id=dash_hero_video"></video>')
+        tbl_pos = rich_html.find("<table")
+        self.assertGreaterEqual(h1_pos, 0)
+        self.assertGreater(vid_pos, h1_pos)
+        self.assertGreater(tbl_pos, vid_pos)
+
+        media = extract_rich_media(blocks)
+        self.assertEqual(len(media), 1)
+        self.assertEqual(media[0]["id"], "dash_hero_video")
+        self.assertEqual(media[0]["media"]["type"], "video")
+        self.assertEqual(media[0]["media"]["media"], "BAACAgUAAxkBAAtestvid")
+        self.assertTrue(media[0]["media"]["supports_streaming"])
+
+        cleaned = BotAPI._clean_rich_blocks(blocks)
+        self.assertEqual(cleaned[1]["type"], "video")
+        self.assertEqual(cleaned[1]["video"], "BAACAgUAAxkBAAtestvid")
+        self.assertNotIn("file_id", cleaned[1])
 
 
 class TestTaggerHelpers(unittest.TestCase):

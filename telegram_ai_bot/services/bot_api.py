@@ -179,6 +179,33 @@ def rich_table(
     }
 
 
+def rich_video(
+    file_id: str,
+    media_id: str = "dash_hero_video",
+    kind: str = "video",
+) -> Dict[str, Any]:
+    """Build a Rich Message video/animation block referencing InputRichMessageMedia."""
+    return {
+        "type": "video",
+        "id": media_id,
+        "file_id": file_id,
+        "kind": "animation" if kind == "animation" else "video",
+    }
+
+
+def extract_rich_media(blocks: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Extract Bot API 10.2 InputRichMessageMedia entries for all video/animation blocks."""
+    media_items: List[Dict[str, Any]] = []
+    for blk in blocks:
+        if blk.get("type") == "video" and blk.get("file_id") and blk.get("id"):
+            kind = "animation" if blk.get("kind") == "animation" else "video"
+            inner: Dict[str, Any] = {"type": kind, "media": str(blk["file_id"])}
+            if kind == "video":
+                inner["supports_streaming"] = True
+            media_items.append({"id": str(blk["id"]), "media": inner})
+    return media_items
+
+
 def _rich_button_to_html(btn_dict: Dict[str, Any]) -> str:
     """Render a button dict as a Telegram Bot API 10.1+ <tg-button> tag with custom emoji support."""
     label_raw = str(btn_dict.get("text", ""))
@@ -219,6 +246,10 @@ def blocks_to_rich_html(blocks: Sequence[Dict[str, Any]]) -> str:
             parts.append(f"<blockquote>{_render_text_or_html(blk)}</blockquote>")
         elif btype == "divider":
             parts.append("<hr>")
+        elif btype == "video" and blk.get("id"):
+            scheme = "animation" if blk.get("kind") == "animation" else "video"
+            mid = html.escape(str(blk["id"]))
+            parts.append(f'<video src="tg://{scheme}?id={mid}"></video>')
         elif btype == "table":
             t_rows: List[str] = []
             for row in blk.get("rows", []):
@@ -330,8 +361,10 @@ def build_rich_dashboard(
     action_rows: Optional[Sequence[Sequence[Dict[str, Any]]]] = None,
     control_rows: Optional[Sequence[Sequence[Dict[str, Any]]]] = None,
     metrics_html: Optional[Sequence[Tuple[str, str]]] = None,
+    hero_video_file_id: str = "",
+    hero_video_kind: str = "video",
 ) -> List[Dict[str, Any]]:
-    """Build a premium Admin Dashboard using Bot API 10.1+ rich blocks and embedded buttons."""
+    """Build a premium Admin Dashboard using Bot API 10.1+/10.2 rich blocks, optional hero video right below headline, and embedded buttons."""
     styled_title = to_sans_bold(title)
     h_blk = rich_heading(styled_title, level=1, html_text=title_html or styled_title)
     p_blk = rich_paragraph(subtitle, html_text=subtitle_html)
@@ -346,15 +379,17 @@ def build_rich_dashboard(
         else:
             table_rows.append((k_plain, v_plain))
 
-    blocks: List[Dict[str, Any]] = [
-        h_blk,
+    blocks: List[Dict[str, Any]] = [h_blk]
+    if hero_video_file_id:
+        blocks.append(rich_video(hero_video_file_id, media_id="dash_hero_video", kind=hero_video_kind))
+    blocks.extend([
         p_blk,
         rich_divider(),
         rich_table(
             headers=[to_small_caps("Metric"), to_small_caps("Status")],
             rows=table_rows,
         ),
-    ]
+    ])
     if action_rows:
         blocks.extend(rich_buttons(action_rows, align="center"))
     if note:
@@ -588,6 +623,15 @@ class BotAPI:
                     {k: v for k, v in b.items() if k not in drop_keys}
                     for b in flat_source[:8]
                 ]
+            elif item.get("type") == "video":
+                kind = "animation" if item.get("kind") == "animation" else "video"
+                vid_blk: Dict[str, Any] = {
+                    "type": kind,
+                    kind: str(item.get("file_id", "")),
+                }
+                if kind == "video":
+                    vid_blk["supports_streaming"] = True
+                item = vid_blk
             elif item.get("type") == "table":
                 clean_rows = []
                 for row in item.get("rows", []):
@@ -604,30 +648,50 @@ class BotAPI:
         blocks: Sequence[Dict[str, Any]],
         buttons: Optional[List[List[Dict[str, Any]]]] = None,
     ) -> Dict[str, Any]:
-        """Send Bot API 10.1+ rich block message with embedded buttons and 4-tier fallback:
-        1) sendRichMessage with rich_message.html (<table bordered striped> + <tg-emoji> + <tg-button-row>)
-        2) sendRichMessage with structured blocks (1D InputRichBlockButtons per row)
-        3) sendRichMessage with buttons moved to reply_markup inline_keyboard
-        4) Standard HTML sendMessage with reply_markup inline_keyboard
-        """
+        """Send Bot API 10.1+/10.2 rich block message with optional embedded video & buttons."""
         plain_blocks, embedded_rows = self._strip_embedded_buttons(blocks)
         fallback_buttons = buttons if buttons is not None else (embedded_rows or None)
+        media_items = extract_rich_media(blocks)
+        first_video = next((b for b in blocks if b.get("type") == "video" and b.get("file_id")), None)
+        blocks_no_video = [b for b in blocks if b.get("type") != "video"]
+        plain_no_video = [b for b in plain_blocks if b.get("type") != "video"]
 
         if self._rich_supported is not False:
-            # Tier 1: Rich HTML with native <tg-button-row> & <tg-emoji> inside table cells & buttons
+            # Tier 1: Rich HTML with native <video src="tg://..."> + media array + <tg-button-row> + <tg-emoji>
             try:
-                rich_html = blocks_to_rich_html(blocks)
+                rich_payload: Dict[str, Any] = {"html": blocks_to_rich_html(blocks)}
+                if media_items:
+                    rich_payload["media"] = media_items
                 res = await self.call(
                     "sendRichMessage",
-                    {"chat_id": chat_id, "rich_message": {"html": rich_html}},
+                    {"chat_id": chat_id, "rich_message": rich_payload},
                 )
                 self._rich_supported = True
                 return res
             except RuntimeError as exc:
                 err_low = str(exc).lower()
-                logger.warning("Rich HTML (<tg-button-row>) rejected: %s", exc)
+                logger.warning("Rich HTML (<tg-button-row>/video) rejected: %s", exc)
                 if "method not found" in err_low or "404" in err_low:
                     self._rich_supported = False
+
+            # Tier 1b: If video was rejected inside Rich HTML, try Rich HTML without video block
+            if self._rich_supported is not False and media_items:
+                try:
+                    # Send video above if API didn't accept inline <video> tag
+                    if first_video:
+                        await self.send_media(
+                            chat_id,
+                            str(first_video["file_id"]),
+                            kind=str(first_video.get("kind", "video")),
+                        )
+                    res = await self.call(
+                        "sendRichMessage",
+                        {"chat_id": chat_id, "rich_message": {"html": blocks_to_rich_html(blocks_no_video)}},
+                    )
+                    self._rich_supported = True
+                    return res
+                except RuntimeError as exc:
+                    logger.warning("Rich HTML (no-video) rejected: %s", exc)
 
             # Tier 2: Structured blocks with official flat 1D InputRichBlockButtons per row
             if self._rich_supported is not False and embedded_rows:
@@ -636,7 +700,7 @@ class BotAPI:
                         "sendRichMessage",
                         {
                             "chat_id": chat_id,
-                            "rich_message": {"blocks": self._clean_rich_blocks(blocks, strip_styles=(self._style_supported is False))},
+                            "rich_message": {"blocks": self._clean_rich_blocks(blocks_no_video, strip_styles=(self._style_supported is False))},
                         },
                     )
                     self._rich_supported = True
@@ -651,7 +715,7 @@ class BotAPI:
             if self._rich_supported is not False:
                 payload: Dict[str, Any] = {
                     "chat_id": chat_id,
-                    "rich_message": {"blocks": self._clean_rich_blocks(plain_blocks)},
+                    "rich_message": {"blocks": self._clean_rich_blocks(plain_no_video)},
                 }
                 if fallback_buttons is not None:
                     payload["reply_markup"] = {"inline_keyboard": fallback_buttons}
@@ -665,8 +729,49 @@ class BotAPI:
                     if "method not found" in err_low or "404" in err_low:
                         self._rich_supported = False
 
-        # Tier 4: Standard HTML message with RGB buttons & custom emoji icons
-        return await self.send_message(chat_id, blocks_to_html(blocks), buttons=fallback_buttons, parse_mode="HTML")
+        # Tier 4: Standard sendVideo/sendAnimation caption fallback (keeps hero video visible!)
+        fallback_html = blocks_to_html(blocks_no_video)
+        if first_video and len(fallback_html) <= 1024:
+            sent_vid = await self.send_media(
+                chat_id,
+                str(first_video["file_id"]),
+                kind=str(first_video.get("kind", "video")),
+                caption=fallback_html,
+                buttons=fallback_buttons,
+            )
+            if sent_vid:
+                return sent_vid
+        elif first_video:
+            await self.send_media(chat_id, str(first_video["file_id"]), kind=str(first_video.get("kind", "video")))
+        return await self.send_message(chat_id, fallback_html, buttons=fallback_buttons, parse_mode="HTML")
+
+    async def send_media(
+        self,
+        chat_id: int,
+        file_id: str,
+        kind: str = "video",
+        caption: str = "",
+        buttons: Optional[List[List[Dict[str, Any]]]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Send a Telegram video or animation/GIF safely by file_id."""
+        if not file_id:
+            return None
+        is_anim = kind == "animation"
+        method = "sendAnimation" if is_anim else "sendVideo"
+        key = "animation" if is_anim else "video"
+        payload: Dict[str, Any] = {"chat_id": chat_id, key: file_id}
+        if not is_anim:
+            payload["supports_streaming"] = True
+        if caption:
+            payload["caption"] = caption[:1024]
+            payload["parse_mode"] = "HTML"
+        if buttons is not None:
+            payload["reply_markup"] = {"inline_keyboard": buttons}
+        try:
+            return await self.call(method, payload)
+        except Exception as exc:
+            logger.warning("%s failed: %s", method, exc)
+            return None
 
     async def send_rich_panel(
         self,

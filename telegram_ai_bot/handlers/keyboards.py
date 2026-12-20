@@ -75,6 +75,7 @@ def dashboard_button_groups(
             pause_btn,
         ],
         [
+            icon_btn("Dashboard Video", "vid:menu", "media", emojis, style="primary"),
             icon_btn("Refresh Dashboard", "dash:home", "refresh", emojis, style="primary"),
         ],
     ]
