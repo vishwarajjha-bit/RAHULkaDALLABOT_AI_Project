@@ -160,7 +160,7 @@ AI_MODES: Dict[str, str] = {
     "paused": "Paused",
 }
 
-# Realistic human phone typing speed bounds (seconds)
-TYPING_CHARS_PER_SEC = 10.5
-MIN_TYPING_DELAY = 1.0
-MAX_TYPING_DELAY = 10.0
+# Realistic relaxed human phone typing speed bounds (seconds)
+TYPING_CHARS_PER_SEC = 5.5
+MIN_TYPING_DELAY = 2.2
+MAX_TYPING_DELAY = 16.0

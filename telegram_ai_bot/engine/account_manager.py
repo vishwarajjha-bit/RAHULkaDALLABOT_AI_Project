@@ -27,7 +27,11 @@ from core.database import Database
 from core.security import SessionCipher, mask_phone
 from services.apinex_client import APInexClient
 from services.backup_service import BackupService
-from services.prompts import clean_display_name, name_called_in_text
+from services.prompts import (
+    clean_display_name,
+    extract_self_introduced_name,
+    name_called_in_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -263,8 +267,11 @@ class AccountManager:
         if sender_id and sender_id == my_tg_id:
             return
 
+        chat_key = int(event.chat_id)
+        text = (event.raw_text or "").strip()
         sender_name = "Member"
         sender_username = ""
+        tg_clean_name = ""
         if sender_id != 0:
             try:
                 sender = await event.get_sender()
@@ -275,9 +282,40 @@ class AccountManager:
                 title = getattr(sender, "title", None) or ""
                 sender_username = getattr(sender, "username", None) or ""
                 raw_full = f"{first} {last}".strip() or title
-                sender_name = clean_display_name(raw_full, username=sender_username, fallback="Member")
+                tg_clean_name = clean_display_name(raw_full, username=sender_username, fallback="Member")
             except Exception:
-                sender_name = "Member"
+                tg_clean_name = "Member"
+
+            # Save or load remembered name against (chat_id, user_id) so future replies never confuse people
+            intro_name = extract_self_introduced_name(text) if text else None
+            if intro_name:
+                await self.db.upsert_known_user(
+                    chat_id=chat_key,
+                    user_id=sender_id,
+                    saved_name=intro_name,
+                    username=sender_username,
+                    tg_display_name=tg_clean_name,
+                )
+                logger.info(
+                    "Remembered user name (chat=%s, uid=%s): %r",
+                    chat_key,
+                    sender_id,
+                    intro_name,
+                )
+                sender_name = intro_name
+            else:
+                known = await self.db.get_known_user(chat_key, sender_id)
+                if known and (known.get("saved_name") or "").strip():
+                    sender_name = str(known["saved_name"]).strip()
+                else:
+                    sender_name = tg_clean_name or "Member"
+                # Keep TG display name / username synced passively
+                await self.db.upsert_known_user(
+                    chat_id=chat_key,
+                    user_id=sender_id,
+                    username=sender_username,
+                    tg_display_name=tg_clean_name,
+                )
         else:
             # Allow anonymous group admins to trigger replies instead of dropping silently
             sender_name = "Admin"
@@ -291,7 +329,6 @@ class AccountManager:
         if not (event.is_group or event.is_channel):
             return
 
-        text = (event.raw_text or "").strip()
         if not text:
             return
 
@@ -342,6 +379,10 @@ class AccountManager:
                             r_uname = getattr(r_sender, "username", None) or ""
                             r_raw = f"{r_first} {r_last}".strip() or r_title
                             r_clean = clean_display_name(r_raw, username=r_uname, fallback="Someone")
+                            if replied_sender_id:
+                                known_r = await self.db.get_known_user(group_id, replied_sender_id)
+                                if known_r and (known_r.get("saved_name") or "").strip():
+                                    r_clean = str(known_r["saved_name"]).strip()
                             if self_clean_name and r_clean.lower() == self_clean_name.lower():
                                 tag = f"@{r_uname}" if r_uname else "another user, NOT you"
                                 reply_to_sender = f"{r_clean} ({tag})"
@@ -454,8 +495,10 @@ class AccountManager:
         )
         my_tg_id = self.account_tg_ids.get(account_id, 0)
         try:
+            # Natural human read/think pause before starting 'typing...'
+            await asyncio.sleep(random.uniform(0.9, 1.8))
             started_at = time.monotonic()
-            # Show 'typing...' while the AI generates so replies feel instant and alive
+            # Show 'typing...' while the AI generates AND finishes realistic typing duration
             async with client.action(group_id, "typing"):
                 reply_text = await self.ai_client.generate_group_reply(
                     account_name=str(acc.get("display_name", "Friend")),
@@ -544,7 +587,7 @@ class AccountManager:
             return
 
         try:
-            delay = min(2.0, calculate_typing_delay(reply_text))
+            delay = min(4.0, calculate_typing_delay(reply_text))
             async with client.action(sender_id, "typing"):
                 await asyncio.sleep(delay)
                 await client.send_message(

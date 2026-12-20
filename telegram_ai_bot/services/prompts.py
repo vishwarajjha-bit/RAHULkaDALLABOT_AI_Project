@@ -92,6 +92,52 @@ def name_called_in_text(text: str, self_name: str, self_username: str = "") -> b
     return False
 
 
+_INTRO_NAME_PATTERNS = (
+    re.compile(r"\b(?:mera\s+(?:naam|name)|my\s+name\s+is|name\s+is)\s+([A-Za-z][A-Za-z ]{1,24})", re.IGNORECASE),
+    re.compile(r"\b(?:call\s+me|mujhe\s+|log\s+mujhe\s+)([A-Za-z][A-Za-z]{1,18})\s+(?:bulao|bulana|bula|kehna|kaho|bolna)\b", re.IGNORECASE),
+    re.compile(r"\bcall\s+me\s+([A-Za-z][A-Za-z]{1,18})\b", re.IGNORECASE),
+    re.compile(r"\b(?:i\s*'?m|i\s+am|main|mai|mein)\s+([A-Za-z][A-Za-z]{2,18})\s+(?:hu|hoon|hun|here)\b", re.IGNORECASE),
+)
+
+_NON_NAME_WORDS = frozenset({
+    "ai", "bot", "robot", "human", "insaan", "insan", "busy", "free", "fine", "good", "bad",
+    "happy", "sad", "bored", "tired", "angry", "single", "taken", "online", "offline",
+    "sleeping", "here", "there", "nahi", "nhi", "not", "no", "yes", "haan", "han", "kuch",
+    "koi", "bas", "thik", "theek", "mast", "pagal", "girl", "boy", "ladka", "ladki", "bhai",
+    "bro", "sis", "yaar", "dost", "friend", "ghar", "bahar", "bimar", "hungry", "ready",
+    "sorry", "late", "early", "real", "fake", "admin", "owner", "sir", "maam", "madam",
+    "kya", "kaun", "kon", "mera", "meri", "tera", "teri", "apna", "naam", "name", "hi", "hey",
+    "hello", "chup", "gussa", "khush", "bulao", "bol", "mat", "kar", "raha", "rahi",
+})
+
+_TRAILING_FILLERS = frozenset({"hai", "he", "h", "hu", "hoon", "hun", "ji", "yaar", "bhai", "bro", "bulao", "bula", "bolna"})
+
+
+def extract_self_introduced_name(text: str) -> Optional[str]:
+    """Extract a person's real/preferred name when they introduce themselves (negation-safe)."""
+    msg = (text or "").strip()
+    if not msg:
+        return None
+    low = msg.lower()
+    # Skip negations like "aaabe mein rahul nahi hu" or "my name is not rahul"
+    if re.search(r"\b(?:nahi|nhi|nai|na|not|never|nah)\b", low):
+        return None
+    for pat in _INTRO_NAME_PATTERNS:
+        m = pat.search(msg)
+        if not m:
+            continue
+        raw_cand = re.sub(r"\s+", " ", m.group(1)).strip()
+        words = raw_cand.split()
+        while words and words[-1].lower() in _TRAILING_FILLERS:
+            words.pop()
+        if not words or len(words) > 2:
+            continue
+        if any(w.lower() in _NON_NAME_WORDS or len(w) < 2 or not w.isalpha() for w in words):
+            continue
+        return " ".join(w.title() for w in words)[:24]
+    return None
+
+
 def _emoji_instruction(emoji_level: str) -> str:
     lvl = (emoji_level or "medium").strip().lower()
     if lvl == "low":
@@ -157,12 +203,14 @@ def build_system_prompt(
         style_defaults = (
             "- Follow every DO and DON'T rule in the Character Instructions above—if a rule forbids something "
             "(words, emojis, tone, calling someone bhai/tu/aap, language, length), NEVER break it.\n"
-            "- If the instructions do not specify a language, reply naturally in casual Hinglish.\n"
+            "- If the instructions do not specify a language, reply in VERY simple, clear, easy everyday Hinglish "
+            "(short direct sentences; no confusing/twisted Hindi or wrong pronouns).\n"
             f"- Emoji fallback (only if character rules don't restrict emojis): {_emoji_instruction(emoji_level)}\n"
         )
     else:
         style_defaults = (
-            "- Reply in natural casual Hinglish (Roman Hindi + everyday English), 1 short punchy line.\n"
+            "- Reply in VERY simple, clear everyday Hinglish (easy Roman Hindi + simple English), 1 short direct line.\n"
+            "- Keep pronouns clean (never mix up the sender with someone whose name was only mentioned inside a message!).\n"
             "- Match the energy of the message directly—no made-up backstories, no stiff generic greetings.\n"
             f"- {_emoji_instruction(emoji_level)}\n"
         )
@@ -178,7 +226,10 @@ def build_system_prompt(
         "- The Character Instructions above OVERRIDE every default rule below. "
         "Do EXACTLY what they ask and strictly AVOID everything they forbid.\n"
         f"{style_defaults}"
-        "- Sound like a real person texting on a phone: spontaneous, varied phrasing, imperfect-yet-clean casual flow. "
+        "- Keep Hinglish super simple and crystal clear—don't write confusing, twisted sentences. "
+        "Never assume the person texting you IS someone they merely talked about in a quote/message "
+        "(for example, if Lakshman quotes 'Rahul mera hai', Lakshman is NOT Rahul!).\n"
+        "- Sound like a real person texting on a phone: spontaneous, varied phrasing, clean casual flow. "
         "NEVER sound like customer support or a robot (never say 'Certainly', 'How can I help', 'Feel free to ask', "
         "or repeat the same opening phrase across messages).\n"
         "- Track the exact conversation thread and react directly to the latest message—don't ignore what they said "

@@ -91,6 +91,16 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     details TEXT NOT NULL,
     created_at REAL NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS known_users (
+    chat_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    saved_name TEXT DEFAULT '',
+    username TEXT DEFAULT '',
+    tg_display_name TEXT DEFAULT '',
+    updated_at REAL NOT NULL,
+    PRIMARY KEY(chat_id, user_id)
+);
 """
 
 
@@ -131,6 +141,53 @@ class Database:
         if self._conn is None:
             raise RuntimeError("Database not connected. Call await db.connect() first.")
         return self._conn
+
+    # --- Known User Memory (per chat_id + user_id) ---
+    async def get_known_user(self, chat_id: int, user_id: int) -> Optional[Dict[str, Any]]:
+        async with self.conn.execute(
+            "SELECT * FROM known_users WHERE chat_id = ? AND user_id = ?",
+            (int(chat_id), int(user_id)),
+        ) as cur:
+            row = await cur.fetchone()
+            return dict(row) if row else None
+
+    async def upsert_known_user(
+        self,
+        chat_id: int,
+        user_id: int,
+        saved_name: str = "",
+        username: str = "",
+        tg_display_name: str = "",
+    ) -> None:
+        if not user_id:
+            return
+        now = time.time()
+        clean_saved = (saved_name or "").strip()[:32]
+        clean_user = (username or "").strip().lstrip("@")[:40]
+        clean_tg = (tg_display_name or "").strip()[:48]
+        await self.conn.execute(
+            "INSERT INTO known_users(chat_id, user_id, saved_name, username, tg_display_name, updated_at) "
+            "VALUES(?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(chat_id, user_id) DO UPDATE SET "
+            "saved_name = CASE WHEN excluded.saved_name != '' THEN excluded.saved_name ELSE known_users.saved_name END, "
+            "username = CASE WHEN excluded.username != '' THEN excluded.username ELSE known_users.username END, "
+            "tg_display_name = CASE WHEN excluded.tg_display_name != '' THEN excluded.tg_display_name ELSE known_users.tg_display_name END, "
+            "updated_at = excluded.updated_at",
+            (int(chat_id), int(user_id), clean_saved, clean_user, clean_tg, now),
+        )
+        await self.conn.commit()
+
+    async def get_known_users_map(self, chat_id: int, user_ids: List[int]) -> Dict[int, Dict[str, Any]]:
+        ids = [int(u) for u in set(user_ids) if u]
+        if not ids:
+            return {}
+        placeholders = ",".join("?" for _ in ids)
+        async with self.conn.execute(
+            f"SELECT * FROM known_users WHERE chat_id = ? AND user_id IN ({placeholders})",
+            [int(chat_id), *ids],
+        ) as cur:
+            rows = await cur.fetchall()
+            return {int(r["user_id"]): dict(r) for r in rows}
 
     # --- Settings ---
     async def get_setting(self, key: str, default: Optional[str] = None) -> Optional[str]:

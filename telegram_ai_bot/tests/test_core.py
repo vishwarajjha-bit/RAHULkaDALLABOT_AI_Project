@@ -205,6 +205,17 @@ class TestPromptsAndBotAPI(unittest.TestCase):
             reply_msgs[1]["content"],
         )
 
+        # Verify negation-safe self-introduction name extraction
+        from services.prompts import extract_self_introduced_name
+
+        self.assertEqual(extract_self_introduced_name("mera naam Aman hai"), "Aman")
+        self.assertEqual(extract_self_introduced_name("my name is Priya Sharma"), "Priya Sharma")
+        self.assertEqual(extract_self_introduced_name("mujhe Bunny bulao"), "Bunny")
+        self.assertEqual(extract_self_introduced_name("main Rohan hoon"), "Rohan")
+        self.assertIsNone(extract_self_introduced_name("aaabe mein rahul nahi hu"))
+        self.assertIsNone(extract_self_introduced_name("my name is not Rahul"))
+        self.assertIsNone(extract_self_introduced_name("main busy hoon"))
+
     def test_clean_short_reply_and_parse_lines(self) -> None:
         self.assertEqual(clean_short_reply('"Rahul: Arre mast idea hai yaar!"'), "Arre mast idea hai yaar!")
         self.assertEqual(clean_short_reply("[SKIP]"), "[SKIP]")
@@ -399,9 +410,9 @@ class TestTaggerHelpers(unittest.TestCase):
     def test_typing_delay_bounds(self) -> None:
         short_d = calculate_typing_delay("hi")
         long_d = calculate_typing_delay("x" * 100)
-        self.assertGreaterEqual(short_d, 1.0)
+        self.assertGreaterEqual(short_d, 2.2)
         self.assertLess(short_d, long_d)
-        self.assertLessEqual(calculate_typing_delay("x" * 500), 10.0)
+        self.assertLessEqual(calculate_typing_delay("x" * 500), 16.0)
 
 
 class TestEmojiRegistry(unittest.TestCase):
