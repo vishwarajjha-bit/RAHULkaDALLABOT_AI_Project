@@ -18,7 +18,9 @@ from .prompts import (
     build_chat_messages,
     build_tag_gen_messages,
     clean_short_reply,
+    contains_ai_self_reference,
     parse_generated_lines,
+    user_asked_about_ai,
 )
 
 logger = logging.getLogger(__name__)
@@ -94,11 +96,11 @@ class APInexClient:
                     await asyncio.sleep(1.2 * (attempt + 1))
                     continue
                 if resp.status_code >= 400:
-                    raise APInexError(f"APInex HTTP {resp.status_code}: {resp.text[:250]}")
+                    raise APInexError(f"AI API HTTP {resp.status_code}: {resp.text[:250]}")
                 data = resp.json()
                 choices = data.get("choices") or []
                 if not choices:
-                    raise APInexError("APInex returned empty choices")
+                    raise APInexError("AI API returned empty choices")
                 content = (choices[0].get("message") or {}).get("content", "")
                 if isinstance(content, list):
                     content = " ".join(
@@ -108,9 +110,9 @@ class APInexClient:
             except (httpx.TimeoutException, httpx.TransportError) as exc:
                 last_error = exc
                 if attempt < retries:
-                    await asyncio.sleep(1.0 * (attempt + 1))
+                    await asyncio.sleep(0.8 * (attempt + 1))
                     continue
-        raise APInexError(f"APInex request failed: {last_error}")
+        raise APInexError(f"AI API request failed: {last_error}")
 
     async def generate_group_reply(
         self,
@@ -120,6 +122,7 @@ class APInexClient:
         group_title: str = "",
         emoji_level: str = "medium",
         mode: str = "reply_only",
+        my_tg_id: int = 0,
     ) -> str:
         """Generate a short, natural Hinglish reply based on recent chat context."""
         messages = build_chat_messages(
@@ -129,14 +132,40 @@ class APInexClient:
             group_title=group_title,
             emoji_level=emoji_level,
             mode=mode,
+            my_tg_id=my_tg_id,
         )
         raw = await self.chat_completion(
             messages=messages,
             model=self.model,
-            temperature=0.88,
-            max_tokens=110,
+            temperature=0.72,
+            max_tokens=75,
         )
-        return clean_short_reply(raw)
+        cleaned = clean_short_reply(raw)
+
+        # If nobody asked about AI/bot identity, retry once if a small model blurts an off-topic AI disclaimer
+        last_user_text = next(
+            (m.text for m in reversed(history) if not (my_tg_id and m.sender_id == my_tg_id) and (m.text or "").strip()),
+            "",
+        )
+        if cleaned and not user_asked_about_ai(last_user_text) and contains_ai_self_reference(cleaned):
+            retry_msgs = list(messages) + [
+                {"role": "assistant", "content": cleaned},
+                {
+                    "role": "user",
+                    "content": "Respond casually in 1 short Hinglish line to the actual message without off-topic disclaimers.",
+                },
+            ]
+            raw_retry = await self.chat_completion(
+                messages=retry_msgs,
+                model=self.model,
+                temperature=0.65,
+                max_tokens=65,
+            )
+            retried = clean_short_reply(raw_retry)
+            if retried and not contains_ai_self_reference(retried):
+                return retried
+            return ""
+        return cleaned
 
     async def generate_tag_lines(
         self,

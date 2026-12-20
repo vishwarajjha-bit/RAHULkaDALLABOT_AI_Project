@@ -86,7 +86,7 @@ class Settings:
     )
     default_dm_cooldown_hours: int = 12
     default_max_bot_exchanges: int = 2
-    default_debounce_seconds: float = 4.5
+    default_debounce_seconds: float = 1.2
     log_channel_id: Optional[int] = None
     premium_emoji_packs: List[str] = field(default_factory=list)
     welcome_sticker_id: str = ""
@@ -153,7 +153,7 @@ def load_settings(env_path: Optional[str] = None) -> Settings:
         ).strip(),
         default_dm_cooldown_hours=max(1, _parse_int(os.getenv("DEFAULT_DM_COOLDOWN_HOURS"), 12)),
         default_max_bot_exchanges=max(1, _parse_int(os.getenv("DEFAULT_MAX_BOT_EXCHANGES"), 2)),
-        default_debounce_seconds=max(1.0, _parse_float(os.getenv("DEFAULT_DEBOUNCE_SECONDS"), 4.5)),
+        default_debounce_seconds=max(0.4, _parse_float(os.getenv("DEFAULT_DEBOUNCE_SECONDS"), 1.2)),
         log_channel_id=log_ch,
         premium_emoji_packs=[
             p.strip() for p in os.getenv("PREMIUM_EMOJI_PACKS", "").split(",") if p.strip()

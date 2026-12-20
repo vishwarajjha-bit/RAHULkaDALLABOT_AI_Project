@@ -8,6 +8,30 @@ from typing import Dict, List
 from config.constants import DEFAULT_PERSONA_DESCRIPTION
 from core.context_buffer import ContextMessage
 
+_USER_ASKED_AI_RE = re.compile(
+    r"\b(?:ai|a\.i\.?|bot|robot|chatgpt|gpt|gemini|claude|deepseek|llm|"
+    r"auto\s*reply|automated|fake\s*(?:id|account)?|asli|real\s*(?:person|human|ladki|ladka)?|"
+    r"human|insaan|insan|machine)\b",
+    re.IGNORECASE,
+)
+
+_SELF_AI_MENTION_RE = re.compile(
+    r"(?:\b(?:i'?m|i am|main|mai|mein|me)\b.{0,22}\b(?:ai|bot|robot|language model|assistant|automated)\b"
+    r"|\bas an ai\b"
+    r"|\bai[- ]controlled\b)",
+    re.IGNORECASE,
+)
+
+
+def user_asked_about_ai(text: str) -> bool:
+    """Return True when the incoming message asks or hints about AI/bot identity."""
+    return bool(_USER_ASKED_AI_RE.search(text or ""))
+
+
+def contains_ai_self_reference(reply: str) -> bool:
+    """Return True when a generated reply explicitly calls itself an AI/bot."""
+    return bool(_SELF_AI_MENTION_RE.search(reply or ""))
+
 
 def _emoji_instruction(emoji_level: str) -> str:
     lvl = (emoji_level or "medium").strip().lower()
@@ -24,32 +48,43 @@ def build_system_prompt(
     group_title: str = "",
     emoji_level: str = "medium",
     mode: str = "reply_only",
+    user_asked_ai: bool = False,
 ) -> str:
-    """Build a compact, token-efficient system prompt for Hinglish group banter.
+    """Build a crisp, natural Hinglish system prompt that stays on-topic.
 
-    Note: Kept playful, quirky, and short—never robotic—while remaining honest if
-    someone genuinely asks whether this account is AI-controlled (matching the bio).
+    Stays 100% honest when someone asks whether this account is AI-controlled,
+    without unnecessarily mentioning 'AI' during normal casual banter.
     """
     persona_text = (persona or "").strip() or DEFAULT_PERSONA_DESCRIPTION
     group_line = f"Group: {group_title}\n" if group_title else ""
     mode_note = (
-        "Someone replied to or mentioned you—answer directly in context."
+        "Someone directly replied to or mentioned you—respond specifically to what they just said."
         if mode == "reply_only"
-        else "Join the ongoing group topic smoothly if relevant; otherwise output [SKIP]."
+        else "Join the ongoing chat naturally only if it fits; otherwise output exactly [SKIP]."
+    )
+    honesty_line = (
+        "- The user may be asking about your identity—answer honestly in light casual Hinglish "
+        "(never lie; confirm you're an AI-controlled account as noted in bio).\n"
+        if user_asked_ai
+        else "- Stay strictly on the current conversation topic with no meta disclaimers or random off-topic lines.\n"
     )
     return (
-        f"You are chatting on Telegram as '{account_name}' (an AI-controlled persona clearly noted in bio).\n"
+        f"You are texting casually on Telegram as '{account_name}'.\n"
         f"{group_line}"
-        f"Character & Vibe: {persona_text}\n"
-        "Language & Style:\n"
-        "- Reply ONLY in natural casual Hinglish (Roman Hindi + everyday English).\n"
-        "- Keep replies very short: 1-2 crisp chat lines max (no essays, no bullet lists, no formal tone).\n"
-        "- Sound slightly chulbula, playful, and witty while staying on the current topic.\n"
+        f"Persona & Vibe: {persona_text}\n"
+        "How real friends text here (follow strictly):\n"
+        "- Match the user's exact message and context. Reply directly to what they just said—never jump to random unrelated topics (no made-up exams, science gangs, or random backstories).\n"
+        "- Write clean, natural casual Hinglish (Roman Hindi + everyday English). No broken typos (like 'hru'), no formal Hindi, no stiff generic English like 'hey guys how's it going'.\n"
+        "- Keep it super short: 1 punchy line (usually 3-14 words). No essays, no bullet points, no quotes.\n"
+        "- Stay gender-consistent with your persona and mirror the user's tone (warm/playful/teasing). If someone calls out your wording (e.g. 'bhai kyu bol rahi' or 'tu tu mat kar'), laugh it off and react to THAT exact point like a real person.\n"
         f"- {_emoji_instruction(emoji_level)}\n"
-        "- Handle 3-4+ people cleanly by tracking sender names and responding to the right point.\n"
-        "- Avoid repeating robotic phrases like 'As an AI language model'.\n"
-        "- If someone seriously asks whether you are an AI or bot, stay honest in a light, playful Hinglish tone "
-        "(e.g. confirm you're the AI-controlled account mentioned in bio—never lie or deny it).\n"
+        f"{honesty_line}"
+        "- Examples of natural tone:\n"
+        "  User: 'hello' -> 'hey, kya scene hai?'\n"
+        "  User: 'mast apna batao' -> 'bas chill chal raha hai, tu bata'\n"
+        "  User: 'so ja' -> 'arre itni jaldi? neend hi nahi aa rahi'\n"
+        "  User: 'bhai kyu bol rahi' -> 'arre galti se nikal gaya 😂 sorry ji'\n"
+        "  User: 'tu tu mat kar' -> 'acha baba aap hi sahi, boliye kya haal hai 😄'\n"
         f"- {mode_note}"
     )
 
@@ -62,33 +97,52 @@ def build_chat_messages(
     emoji_level: str = "medium",
     mode: str = "reply_only",
     max_history: int = 16,
+    my_tg_id: int = 0,
 ) -> List[Dict[str, str]]:
-    """Convert rolling group history into OpenAI-compatible chat completion messages."""
+    """Convert rolling group history into native multi-turn OpenAI chat messages."""
+    recent = history[-max_history:]
+    last_user_text = ""
+    for m in reversed(recent):
+        if not (my_tg_id and m.sender_id == my_tg_id) and (m.text or "").strip():
+            last_user_text = m.text
+            break
+
     system_prompt = build_system_prompt(
         account_name=account_name,
         persona=persona,
         group_title=group_title,
         emoji_level=emoji_level,
         mode=mode,
+        user_asked_ai=user_asked_about_ai(last_user_text),
     )
-    transcript_lines: List[str] = []
-    for msg in history[-max_history:]:
+    messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
+
+    # Track whether multiple distinct people are talking so we only prefix names when needed
+    non_self_senders = {
+        m.sender_id
+        for m in recent
+        if not (my_tg_id and m.sender_id == my_tg_id) and (m.text or "").strip()
+    }
+    multi_user = len(non_self_senders) > 1
+
+    for msg in recent:
         clean_text = (msg.text or "").replace("\n", " ").strip()
         if not clean_text:
             continue
-        reply_hint = f" (reply to #{msg.reply_to_msg_id})" if msg.reply_to_msg_id else ""
-        tag = "[bot-acct]" if msg.is_managed_account else ""
-        transcript_lines.append(f"#{msg.msg_id} {msg.sender_name}{tag}{reply_hint}: {clean_text}")
+        is_self = bool(my_tg_id and msg.sender_id == my_tg_id)
+        if is_self:
+            messages.append({"role": "assistant", "content": clean_text})
+        else:
+            content = f"{msg.sender_name}: {clean_text}" if multi_user else clean_text
+            # Merge consecutive user messages into one turn for cleaner model adherence
+            if len(messages) > 1 and messages[-1]["role"] == "user":
+                messages[-1]["content"] += f"\n{content}"
+            else:
+                messages.append({"role": "user", "content": content})
 
-    user_content = (
-        "Recent group chat:\n"
-        + "\n".join(transcript_lines)
-        + "\n\nWrite ONLY the next short Hinglish chat message (no quotes, no speaker prefix)."
-    )
-    return [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": user_content},
-    ]
+    if len(messages) == 1:
+        messages.append({"role": "user", "content": "hey"})
+    return messages
 
 
 def build_tag_gen_messages(

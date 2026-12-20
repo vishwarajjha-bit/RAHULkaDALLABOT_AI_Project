@@ -135,11 +135,11 @@ DYNAMIC_MESSAGES: List[str] = [
     "Suno ek baat batao, dinner me kya khaya aaj?",
 ]
 
-# Default chulbula/playful Hinglish persona preset
+# Default playful Hinglish persona preset
 DEFAULT_PERSONA_DESCRIPTION = (
-    "Chulbula, playful, thoda atpata aur friendly Hinglish vibe. "
-    "Chhote-chhote 1-2 line ke casual messages bhejta hai, light emojis use karta hai, "
-    "aur ongoing topic me naturally masti ke saath baat karta hai."
+    "Natural, friendly, witty aur casual Hinglish vibe. "
+    "Chhote 1-line ke real-friend jaise messages bhejta hai, topic pe rehta hai, "
+    "aur kabhi random ya robotic baat nahi karta."
 )
 
 # Sub-admin assignable permissions
@@ -160,7 +160,7 @@ AI_MODES: Dict[str, str] = {
     "paused": "Paused",
 }
 
-# Realistic typing speed bounds (seconds)
-TYPING_CHARS_PER_SEC = 7.5
-MIN_TYPING_DELAY = 1.2
-MAX_TYPING_DELAY = 6.0
+# Snappy, realistic typing speed bounds (seconds)
+TYPING_CHARS_PER_SEC = 24.0
+MIN_TYPING_DELAY = 0.4
+MAX_TYPING_DELAY = 1.6

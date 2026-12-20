@@ -1,0 +1,324 @@
+Dec 20 13:41:54 ip-172-31-10-254 python[96626]: 2026-12-20 13:41:53,999 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:42:19 ip-172-31-10-254 python[96626]: 2026-12-20 13:42:19,278 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:42:44 ip-172-31-10-254 python[96626]: 2026-12-20 13:42:44,560 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:43:09 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:09,842 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:43:21 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:21,000 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:43:21 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:21,451 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:43:21 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:21,907 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:43:22 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:22,435 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:43:24 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:24,595 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:43:25 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:25,135 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:43:27 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:27,909 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:43:28 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:28,361 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:43:28 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:28,812 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:43:29 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:29,295 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:43:29 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:29,745 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:43:30 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:30,281 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:43:32 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:32,560 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:43:33 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:33,005 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:43:33 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:33,460 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:43:33 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:33,993 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:43:38 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:38,167 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:43:48 ip-172-31-10-254 python[96626]: 2026-12-20 13:43:48,122 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:44:13 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:13,409 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:44:20 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:20,086 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:44:20 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:20,619 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:44:21 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:21,071 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:44:21 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:21,604 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:44:22 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:22,055 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:44:22 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:22,565 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:44:27 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:27,772 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:44:28 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:28,304 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:44:28 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:28,759 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:44:29 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:29,263 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:44:31 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:31,436 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:44:31 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:31,932 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:44:53 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:53,590 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:44:54 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:54,041 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:44:54 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:54,580 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:44:55 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:55,109 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:44:59 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:59,272 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:44:59 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:59,730 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:45:00 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:00,182 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:45:00 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:00,704 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:45:05 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:05,541 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:45:05 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:05,996 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:45:06 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:06,445 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:45:06 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:06,971 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:45:09 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:09,928 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:45:10 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:10,379 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:45:10 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:10,830 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:45:11 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:11,358 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:45:36 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:36,639 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:46:01 ip-172-31-10-254 python[96626]: 2026-12-20 13:46:01,920 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+^C
+ubuntu@ip-172-31-10-254:~/ai_group_bot$ cd ~/ai_group_bot && git pull && sudo systemctl restart telegram-ai-bot && sudo journalctl -u telegram-ai-bot -n 30 -f
+remote: Enumerating objects: 19, done.
+remote: Counting objects: 100% (19/19), done.
+remote: Compressing objects: 100% (10/10), done.
+remote: Total 10 (delta 8), reused 0 (delta 0), pack-reused 0 (from 0)
+Unpacking objects: 100% (10/10), 4.29 KiB | 878.00 KiB/s, done.
+From https://github.com/vishwarajjha-bit/RAHULkaDALLABOT_AI_Project
+   be8c40f..6dc6483  main       -> origin/main
+Updating be8c40f..6dc6483
+Fast-forward
+ telegram_ai_bot/handlers/dashboard.py | 119 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ telegram_ai_bot/handlers/keyboards.py |   1 +
+ telegram_ai_bot/services/bot_api.py   | 141 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++--------------
+ telegram_ai_bot/tests/test_core.py    |  34 +++++++++++++++++++++++++
+ 4 files changed, 277 insertions(+), 18 deletions(-)
+Dec 20 13:44:31 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:31,436 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:44:31 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:31,932 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:44:53 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:53,590 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:44:54 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:54,041 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:44:54 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:54,580 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:44:55 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:55,109 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:44:59 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:59,272 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:44:59 ip-172-31-10-254 python[96626]: 2026-12-20 13:44:59,730 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:45:00 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:00,182 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:45:00 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:00,704 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:45:05 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:05,541 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:45:05 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:05,996 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:45:06 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:06,445 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:45:06 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:06,971 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:45:09 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:09,928 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:45:10 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:10,379 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:45:10 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:10,830 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:45:11 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:11,358 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:45:36 ip-172-31-10-254 python[96626]: 2026-12-20 13:45:36,639 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:46:01 ip-172-31-10-254 python[96626]: 2026-12-20 13:46:01,920 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:46:11 ip-172-31-10-254 systemd[1]: Stopping telegram-ai-bot.service - Telegram Multi-Account AI Group Controller Bot...
+Dec 20 13:46:11 ip-172-31-10-254 python[96626]: 2026-12-20 13:46:11,786 [INFO] main: Shutting down gracefully...
+Dec 20 13:46:11 ip-172-31-10-254 python[96626]: 2026-12-20 13:46:11,787 [INFO] telethon.network.mtprotosender: Disconnecting from 91.108.56.181:443/TcpFull...
+Dec 20 13:46:11 ip-172-31-10-254 python[96626]: 2026-12-20 13:46:11,788 [INFO] telethon.network.mtprotosender: Disconnection from 91.108.56.181:443/TcpFull complete!
+Dec 20 13:46:11 ip-172-31-10-254 python[96626]: 2026-12-20 13:46:11,788 [INFO] telethon.network.mtprotosender: Disconnecting from 91.108.56.181:443/TcpFull...
+Dec 20 13:46:11 ip-172-31-10-254 python[96626]: 2026-12-20 13:46:11,788 [INFO] telethon.network.mtprotosender: Disconnection from 91.108.56.181:443/TcpFull complete!
+Dec 20 13:46:11 ip-172-31-10-254 systemd[1]: telegram-ai-bot.service: Deactivated successfully.
+Dec 20 13:46:11 ip-172-31-10-254 systemd[1]: Stopped telegram-ai-bot.service - Telegram Multi-Account AI Group Controller Bot.
+Dec 20 13:46:11 ip-172-31-10-254 systemd[1]: telegram-ai-bot.service: Consumed 2.558s CPU time.
+Dec 20 13:46:11 ip-172-31-10-254 systemd[1]: Started telegram-ai-bot.service - Telegram Multi-Account AI Group Controller Bot.
+Dec 20 13:46:12 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:12,317 [INFO] telethon.crypto.aes: libssl detected, it will be used for encryption
+Dec 20 13:46:12 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:12,393 [INFO] telethon.network.mtprotosender: Connecting to 91.108.56.181:443/TcpFull...
+Dec 20 13:46:12 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:12,488 [INFO] telethon.network.mtprotosender: Connection to 91.108.56.181:443/TcpFull complete!
+Dec 20 13:46:13 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:13,125 [INFO] engine.account_manager: Started account #1 (𝐽 𝐴 𝑆 𝑀 𝐼 𝑁 𝐸 💕)
+Dec 20 13:46:13 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:13,126 [INFO] telethon.network.mtprotosender: Connecting to 91.108.56.181:443/TcpFull...
+Dec 20 13:46:13 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:13,220 [INFO] telethon.network.mtprotosender: Connection to 91.108.56.181:443/TcpFull complete!
+Dec 20 13:46:13 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:13,922 [INFO] engine.account_manager: Started account #2 (ㅤᯓᡣ𐭩𝐒ͱ꧊᱂ᴇ֟‌֟፝ʏᴀ💗/<𝟑🪽𓂃)
+Dec 20 13:46:13 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:13,923 [INFO] main: Bot ready! Active userbot accounts: 2 | Restored schedules: 0
+Dec 20 13:46:39 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:39,837 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:46:40 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:40,183 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:46:40 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:40,774 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:46:46 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:46,020 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:46:46 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:46,527 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:46:46 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:46,973 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:46:47 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:47,481 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:46:49 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:49,315 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:46:49 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:49,763 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:46:50 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:50,211 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:46:50 ip-172-31-10-254 python[96686]: 2026-12-20 13:46:50,717 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:47:08 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:08,070 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:47:08 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:08,788 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:47:09 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:09,256 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:47:09 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:09,856 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:47:16 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:16,218 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:47:16 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:16,740 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:47:18 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:18,939 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:47:19 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:19,387 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:47:19 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:19,837 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:47:20 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:20,333 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:47:21 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:21,190 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:47:21 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:21,776 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:47:30 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:30,715 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:47:31 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:31,165 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:47:31 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:31,614 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:47:32 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:32,193 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:47:32 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:32,489 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:47:33 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:33,094 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:47:58 ip-172-31-10-254 python[96686]: 2026-12-20 13:47:58,372 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:48:23 ip-172-31-10-254 python[96686]: 2026-12-20 13:48:23,651 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:48:48 ip-172-31-10-254 python[96686]: 2026-12-20 13:48:48,932 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:49:14 ip-172-31-10-254 python[96686]: 2026-12-20 13:49:14,211 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:49:39 ip-172-31-10-254 python[96686]: 2026-12-20 13:49:39,490 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:50:04 ip-172-31-10-254 python[96686]: 2026-12-20 13:50:04,768 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:50:16 ip-172-31-10-254 python[96686]: 2026-12-20 13:50:16,903 [INFO] telethon.client.updates: Got difference for channel 5768453249 updates
+Dec 20 13:50:24 ip-172-31-10-254 python[96686]: 2026-12-20 13:50:24,476 [INFO] telethon.client.updates: Got difference for channel 5768453249 updates
+Dec 20 13:50:24 ip-172-31-10-254 python[96686]: 2026-12-20 13:50:24,653 [INFO] telethon.client.updates: Got difference for channel 5768453249 updates
+Dec 20 13:50:30 ip-172-31-10-254 python[96686]: 2026-12-20 13:50:30,047 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:50:55 ip-172-31-10-254 python[96686]: 2026-12-20 13:50:55,327 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:51:20 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:20,606 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:51:46 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:46,006 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:51:51 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:51,531 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:51:51 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:51,980 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:51:52 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:52,431 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:51:52 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:52,966 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:51:54 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:54,488 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:51:54 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:54,931 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:51:55 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:55,381 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:51:55 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:55,942 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:52:00 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:00,676 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:52:01 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:01,120 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:52:01 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:01,573 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:52:02 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:02,101 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:52:02 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:02,550 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:52:03 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:03,088 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:52:28 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:28,367 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:52:53 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:53,646 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:53:18 ip-172-31-10-254 python[96686]: 2026-12-20 13:53:18,928 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:53:44 ip-172-31-10-254 python[96686]: 2026-12-20 13:53:44,208 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:54:09 ip-172-31-10-254 python[96686]: 2026-12-20 13:54:09,486 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:54:34 ip-172-31-10-254 python[96686]: 2026-12-20 13:54:34,764 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:55:00 ip-172-31-10-254 python[96686]: 2026-12-20 13:55:00,044 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+^C
+ubuntu@ip-172-31-10-254:~/ai_group_bot$ nano .env 
+ubuntu@ip-172-31-10-254:~/ai_group_bot$ nano ~/ai_group_bot/telegram_ai_bot/.env
+ubuntu@ip-172-31-10-254:~/ai_group_bot$ cd ~/ai_group_bot && git pull && sudo systemctl restart telegram-ai-bot && sudo journalctl -u telegram-ai-bot -n 40 -f
+remote: Enumerating objects: 9, done.
+remote: Counting objects: 100% (9/9), done.
+remote: Compressing objects: 100% (5/5), done.
+remote: Total 5 (delta 3), reused 0 (delta 0), pack-reused 0 (from 0)
+Unpacking objects: 100% (5/5), 1.61 KiB | 825.00 KiB/s, done.
+From https://github.com/vishwarajjha-bit/RAHULkaDALLABOT_AI_Project
+   6dc6483..92b9eaa  main       -> origin/main
+Updating 6dc6483..92b9eaa
+Fast-forward
+ telegram_ai_bot/engine/account_manager.py | 91 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++--------------------
+ 1 file changed, 71 insertions(+), 20 deletions(-)
+Dec 20 13:50:55 ip-172-31-10-254 python[96686]: 2026-12-20 13:50:55,327 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:51:20 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:20,606 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:51:46 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:46,006 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:51:51 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:51,531 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:51:51 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:51,980 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:51:52 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:52,431 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:51:52 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:52,966 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:51:54 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:54,488 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:51:54 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:54,931 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:51:55 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:55,381 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:51:55 ip-172-31-10-254 python[96686]: 2026-12-20 13:51:55,942 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:52:00 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:00,676 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:52:01 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:01,120 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 13:52:01 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:01,573 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:52:02 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:02,101 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:52:02 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:02,550 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 13:52:03 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:03,088 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 13:52:28 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:28,367 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:52:53 ip-172-31-10-254 python[96686]: 2026-12-20 13:52:53,646 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:53:18 ip-172-31-10-254 python[96686]: 2026-12-20 13:53:18,928 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:53:44 ip-172-31-10-254 python[96686]: 2026-12-20 13:53:44,208 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:54:09 ip-172-31-10-254 python[96686]: 2026-12-20 13:54:09,486 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:54:34 ip-172-31-10-254 python[96686]: 2026-12-20 13:54:34,764 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:55:00 ip-172-31-10-254 python[96686]: 2026-12-20 13:55:00,044 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:55:25 ip-172-31-10-254 python[96686]: 2026-12-20 13:55:25,325 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:55:50 ip-172-31-10-254 python[96686]: 2026-12-20 13:55:50,605 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:56:15 ip-172-31-10-254 python[96686]: 2026-12-20 13:56:15,887 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:56:41 ip-172-31-10-254 python[96686]: 2026-12-20 13:56:41,165 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:57:06 ip-172-31-10-254 python[96686]: 2026-12-20 13:57:06,443 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:57:31 ip-172-31-10-254 python[96686]: 2026-12-20 13:57:31,722 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:57:56 ip-172-31-10-254 python[96686]: 2026-12-20 13:57:56,787 [INFO] main: Shutting down gracefully...
+Dec 20 13:57:56 ip-172-31-10-254 systemd[1]: Stopping telegram-ai-bot.service - Telegram Multi-Account AI Group Controller Bot...
+Dec 20 13:57:56 ip-172-31-10-254 python[96686]: 2026-12-20 13:57:56,789 [INFO] telethon.network.mtprotosender: Disconnecting from 91.108.56.181:443/TcpFull...
+Dec 20 13:57:56 ip-172-31-10-254 python[96686]: 2026-12-20 13:57:56,789 [INFO] telethon.network.mtprotosender: Disconnection from 91.108.56.181:443/TcpFull complete!
+Dec 20 13:57:56 ip-172-31-10-254 python[96686]: 2026-12-20 13:57:56,790 [INFO] telethon.network.mtprotosender: Disconnecting from 91.108.56.181:443/TcpFull...
+Dec 20 13:57:56 ip-172-31-10-254 python[96686]: 2026-12-20 13:57:56,790 [INFO] telethon.network.mtprotosender: Disconnection from 91.108.56.181:443/TcpFull complete!
+Dec 20 13:57:56 ip-172-31-10-254 systemd[1]: telegram-ai-bot.service: Deactivated successfully.
+Dec 20 13:57:56 ip-172-31-10-254 systemd[1]: Stopped telegram-ai-bot.service - Telegram Multi-Account AI Group Controller Bot.
+Dec 20 13:57:56 ip-172-31-10-254 systemd[1]: telegram-ai-bot.service: Consumed 1.063s CPU time.
+Dec 20 13:57:56 ip-172-31-10-254 systemd[1]: Started telegram-ai-bot.service - Telegram Multi-Account AI Group Controller Bot.
+Dec 20 13:57:57 ip-172-31-10-254 python[96727]: 2026-12-20 13:57:57,227 [INFO] telethon.crypto.aes: libssl detected, it will be used for encryption
+Dec 20 13:57:57 ip-172-31-10-254 python[96727]: 2026-12-20 13:57:57,358 [INFO] telethon.network.mtprotosender: Connecting to 91.108.56.181:443/TcpFull...
+Dec 20 13:57:57 ip-172-31-10-254 python[96727]: 2026-12-20 13:57:57,453 [INFO] telethon.network.mtprotosender: Connection to 91.108.56.181:443/TcpFull complete!
+Dec 20 13:57:58 ip-172-31-10-254 python[96727]: 2026-12-20 13:57:58,083 [INFO] engine.account_manager: Started account #1 (𝐽 𝐴 𝑆 𝑀 𝐼 𝑁 𝐸 💕)
+Dec 20 13:57:58 ip-172-31-10-254 python[96727]: 2026-12-20 13:57:58,084 [INFO] telethon.network.mtprotosender: Connecting to 91.108.56.181:443/TcpFull...
+Dec 20 13:57:58 ip-172-31-10-254 python[96727]: 2026-12-20 13:57:58,178 [INFO] telethon.network.mtprotosender: Connection to 91.108.56.181:443/TcpFull complete!
+Dec 20 13:57:58 ip-172-31-10-254 python[96727]: 2026-12-20 13:57:58,831 [INFO] engine.account_manager: Started account #2 (ㅤᯓᡣ𐭩𝐒ͱ꧊᱂ᴇ֟‌֟፝ʏᴀ💗/<𝟑🪽𓂃)
+Dec 20 13:57:58 ip-172-31-10-254 python[96727]: 2026-12-20 13:57:58,832 [INFO] main: Bot ready! Active userbot accounts: 2 | Restored schedules: 0
+Dec 20 13:58:24 ip-172-31-10-254 python[96727]: 2026-12-20 13:58:24,797 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:58:34 ip-172-31-10-254 python[96727]: 2026-12-20 13:58:34,381 [INFO] engine.account_manager: Queued AI reply (acc #1, grp -1005768453249, mode=reply_only, reply_to_me=True, mentioned=True): 'hello'
+Dec 20 13:58:34 ip-172-31-10-254 python[96727]: 2026-12-20 13:58:34,414 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 13:58:39 ip-172-31-10-254 python[96727]: 2026-12-20 13:58:39,306 [INFO] httpx: HTTP Request: POST https://api.apinex.bond/v1/chat/completions "HTTP/1.1 402 Payment Required"
+Dec 20 13:58:39 ip-172-31-10-254 python[96727]: 2026-12-20 13:58:39,307 [WARNING] engine.account_manager: Group reply error (acc #1, grp -1005768453249): APInex HTTP 402: {"error":{"message":"Top up at least $7 in total to unlock 25M free tokens daily for life. Top up at https://apinex.bond/billing","type":"billing_error","param":null,"code":null}}
+Dec 20 13:58:50 ip-172-31-10-254 python[96727]: 2026-12-20 13:58:50,076 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:59:15 ip-172-31-10-254 python[96727]: 2026-12-20 13:59:15,354 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 13:59:40 ip-172-31-10-254 python[96727]: 2026-12-20 13:59:40,631 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:00:05 ip-172-31-10-254 python[96727]: 2026-12-20 14:00:05,910 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:00:31 ip-172-31-10-254 python[96727]: 2026-12-20 14:00:31,189 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:00:56 ip-172-31-10-254 python[96727]: 2026-12-20 14:00:56,466 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:01:03 ip-172-31-10-254 python[96727]: 2026-12-20 14:01:03,789 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:01:03 ip-172-31-10-254 python[96727]: 2026-12-20 14:01:03,816 [INFO] engine.account_manager: Queued AI reply (acc #1, grp -1005768453249, mode=reply_only, reply_to_me=True, mentioned=True): 'hello'
+Dec 20 14:01:10 ip-172-31-10-254 python[96727]: 2026-12-20 14:01:10,061 [INFO] httpx: HTTP Request: POST https://api.apinex.bond/v1/chat/completions "HTTP/1.1 200 OK"
+Dec 20 14:01:14 ip-172-31-10-254 python[96727]: 2026-12-20 14:01:14,200 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:01:14 ip-172-31-10-254 python[96727]: 2026-12-20 14:01:14,249 [INFO] engine.account_manager: Sent AI reply (acc #1, grp -1005768453249): "hey guys 😎 how's it going"
+Dec 20 14:01:21 ip-172-31-10-254 python[96727]: 2026-12-20 14:01:21,744 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:01:28 ip-172-31-10-254 python[96727]: 2026-12-20 14:01:28,932 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:01:29 ip-172-31-10-254 python[96727]: 2026-12-20 14:01:29,020 [INFO] engine.account_manager: Queued AI reply (acc #1, grp -1005768453249, mode=reply_only, reply_to_me=True, mentioned=True): 'mast apna batao'
+Dec 20 14:01:38 ip-172-31-10-254 python[96727]: 2026-12-20 14:01:38,451 [INFO] httpx: HTTP Request: POST https://api.apinex.bond/v1/chat/completions "HTTP/1.1 200 OK"
+Dec 20 14:01:45 ip-172-31-10-254 python[96727]: 2026-12-20 14:01:45,256 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:01:45 ip-172-31-10-254 python[96727]: 2026-12-20 14:01:45,304 [INFO] engine.account_manager: Sent AI reply (acc #1, grp -1005768453249): 'mast hu bas exam mode on hai 😌 tu bata padhai kaisi chal rahi?'
+Dec 20 14:01:47 ip-172-31-10-254 python[96727]: 2026-12-20 14:01:47,023 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:02:02 ip-172-31-10-254 python[96727]: 2026-12-20 14:02:02,468 [INFO] engine.account_manager: Queued AI reply (acc #1, grp -1005768453249, mode=reply_only, reply_to_me=True, mentioned=True): 'mein padhai nahi karta dude'
+Dec 20 14:02:02 ip-172-31-10-254 python[96727]: 2026-12-20 14:02:02,479 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:02:10 ip-172-31-10-254 python[96727]: 2026-12-20 14:02:10,272 [INFO] httpx: HTTP Request: POST https://api.apinex.bond/v1/chat/completions "HTTP/1.1 200 OK"
+Dec 20 14:02:12 ip-172-31-10-254 python[96727]: 2026-12-20 14:02:12,302 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:02:17 ip-172-31-10-254 python[96727]: 2026-12-20 14:02:17,071 [INFO] engine.account_manager: Sent AI reply (acc #1, grp -1005768453249): 'arre wah wah, exam ke baad padhai kar lena re 😏 abhi toh chill mode mein hi rehn'
+Dec 20 14:02:17 ip-172-31-10-254 python[96727]: 2026-12-20 14:02:17,103 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:02:37 ip-172-31-10-254 python[96727]: 2026-12-20 14:02:37,580 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:02:58 ip-172-31-10-254 python[96727]: 2026-12-20 14:02:58,163 [INFO] engine.account_manager: Queued AI reply (acc #1, grp -1005768453249, mode=reply_only, reply_to_me=True, mentioned=True): 'so ja'
+Dec 20 14:02:58 ip-172-31-10-254 python[96727]: 2026-12-20 14:02:58,189 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:03:02 ip-172-31-10-254 python[96727]: 2026-12-20 14:03:02,857 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:03:06 ip-172-31-10-254 python[96727]: 2026-12-20 14:03:06,916 [INFO] httpx: HTTP Request: POST https://api.apinex.bond/v1/chat/completions "HTTP/1.1 200 OK"
+Dec 20 14:03:12 ip-172-31-10-254 python[96727]: 2026-12-20 14:03:12,073 [INFO] engine.account_manager: Sent AI reply (acc #1, grp -1005768453249): 'chalo theek hai, good night bhai 😴'
+Dec 20 14:03:12 ip-172-31-10-254 python[96727]: 2026-12-20 14:03:12,155 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:03:22 ip-172-31-10-254 python[96727]: 2026-12-20 14:03:22,564 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:03:22 ip-172-31-10-254 python[96727]: 2026-12-20 14:03:22,568 [INFO] engine.account_manager: Queued AI reply (acc #1, grp -1005768453249, mode=reply_only, reply_to_me=True, mentioned=True): 'bhai kiu bol rahi'
+Dec 20 14:03:28 ip-172-31-10-254 python[96727]: 2026-12-20 14:03:28,137 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:03:29 ip-172-31-10-254 python[96727]: 2026-12-20 14:03:29,766 [INFO] httpx: HTTP Request: POST https://api.apinex.bond/v1/chat/completions "HTTP/1.1 200 OK"
+Dec 20 14:03:36 ip-172-31-10-254 python[96727]: 2026-12-20 14:03:36,818 [INFO] engine.account_manager: Sent AI reply (acc #1, grp -1005768453249): 'bhai bhai, science wala gang hai hum 😎 chill kar'
+Dec 20 14:03:36 ip-172-31-10-254 python[96727]: 2026-12-20 14:03:36,971 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:03:48 ip-172-31-10-254 python[96727]: 2026-12-20 14:03:48,680 [INFO] engine.account_manager: Queued AI reply (acc #1, grp -1005768453249, mode=reply_only, reply_to_me=True, mentioned=True): 'kya bol rahe ho be'
+Dec 20 14:03:48 ip-172-31-10-254 python[96727]: 2026-12-20 14:03:48,724 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:03:53 ip-172-31-10-254 python[96727]: 2026-12-20 14:03:53,417 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:03:54 ip-172-31-10-254 python[96727]: 2026-12-20 14:03:54,546 [INFO] httpx: HTTP Request: POST https://api.apinex.bond/v1/chat/completions "HTTP/1.1 200 OK"
+Dec 20 14:04:00 ip-172-31-10-254 python[96727]: 2026-12-20 14:04:00,730 [INFO] engine.account_manager: Sent AI reply (acc #1, grp -1005768453249): 'arre chill kar, main ladki hoon na 😌'
+Dec 20 14:04:00 ip-172-31-10-254 python[96727]: 2026-12-20 14:04:00,924 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:04:10 ip-172-31-10-254 python[96727]: 2026-12-20 14:04:10,681 [INFO] engine.account_manager: Queued AI reply (acc #1, grp -1005768453249, mode=reply_only, reply_to_me=True, mentioned=True): 'shitt'
+Dec 20 14:04:10 ip-172-31-10-254 python[96727]: 2026-12-20 14:04:10,799 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:04:18 ip-172-31-10-254 python[96727]: 2026-12-20 14:04:18,695 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:04:18 ip-172-31-10-254 python[96727]: 2026-12-20 14:04:18,826 [INFO] httpx: HTTP Request: POST https://api.apinex.bond/v1/chat/completions "HTTP/1.1 200 OK"
+Dec 20 14:04:23 ip-172-31-10-254 python[96727]: 2026-12-20 14:04:23,775 [INFO] engine.account_manager: Sent AI reply (acc #1, grp -1005768453249): 'chill na, main toh sirf AI hoon 😉'
+Dec 20 14:04:24 ip-172-31-10-254 python[96727]: 2026-12-20 14:04:24,445 [INFO] telethon.client.updates: Got difference for channel 5768453249 updates
+Dec 20 14:04:24 ip-172-31-10-254 python[96727]: 2026-12-20 14:04:24,446 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:04:43 ip-172-31-10-254 python[96727]: 2026-12-20 14:04:43,975 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:05:09 ip-172-31-10-254 python[96727]: 2026-12-20 14:05:09,253 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:05:34 ip-172-31-10-254 python[96727]: 2026-12-20 14:05:34,531 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:05:47 ip-172-31-10-254 python[96727]: 2026-12-20 14:05:47,338 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:05:47 ip-172-31-10-254 python[96727]: 2026-12-20 14:05:47,788 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 14:05:48 ip-172-31-10-254 python[96727]: 2026-12-20 14:05:48,238 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 14:05:48 ip-172-31-10-254 python[96727]: 2026-12-20 14:05:48,808 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 14:05:53 ip-172-31-10-254 python[96727]: 2026-12-20 14:05:53,689 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:05:54 ip-172-31-10-254 python[96727]: 2026-12-20 14:05:54,137 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 14:05:54 ip-172-31-10-254 python[96727]: 2026-12-20 14:05:54,673 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 14:05:55 ip-172-31-10-254 python[96727]: 2026-12-20 14:05:55,183 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 14:06:20 ip-172-31-10-254 python[96727]: 2026-12-20 14:06:20,461 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:06:28 ip-172-31-10-254 python[96727]: 2026-12-20 14:06:28,062 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:06:28 ip-172-31-10-254 python[96727]: 2026-12-20 14:06:28,574 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 14:06:32 ip-172-31-10-254 python[96727]: 2026-12-20 14:06:32,173 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:06:32 ip-172-31-10-254 python[96727]: 2026-12-20 14:06:32,619 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/answerCallbackQuery "HTTP/1.1 200 OK"
+Dec 20 14:06:33 ip-172-31-10-254 python[96727]: 2026-12-20 14:06:33,069 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/deleteMessage "HTTP/1.1 200 OK"
+Dec 20 14:06:33 ip-172-31-10-254 python[96727]: 2026-12-20 14:06:33,655 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/sendRichMessage "HTTP/1.1 200 OK"
+Dec 20 14:06:57 ip-172-31-10-254 python[96727]: 2026-12-20 14:06:57,133 [INFO] telethon.client.updates: Got difference for account updates
+Dec 20 14:06:58 ip-172-31-10-254 python[96727]: 2026-12-20 14:06:58,934 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:07:02 ip-172-31-10-254 python[96727]: 2026-12-20 14:07:02,224 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:07:08 ip-172-31-10-254 python[96727]: 2026-12-20 14:07:08,567 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:07:08 ip-172-31-10-254 python[96727]: 2026-12-20 14:07:08,664 [INFO] engine.account_manager: Queued AI reply (acc #1, grp -1005768453249, mode=reply_only, reply_to_me=True, mentioned=True): 'kya haal hai'
+Dec 20 14:07:16 ip-172-31-10-254 python[96727]: 2026-12-20 14:07:16,685 [INFO] httpx: HTTP Request: POST https://api.apinex.bond/v1/chat/completions "HTTP/1.1 200 OK"
+Dec 20 14:07:23 ip-172-31-10-254 python[96727]: 2026-12-20 14:07:23,495 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:07:23 ip-172-31-10-254 python[96727]: 2026-12-20 14:07:23,505 [INFO] engine.account_manager: Sent AI reply (acc #1, grp -1005768453249): 'bas madam ji ki tarah science padhti hru 😌 tu bata, kya chal rha hai'
+Dec 20 14:07:24 ip-172-31-10-254 python[96727]: 2026-12-20 14:07:24,212 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:07:44 ip-172-31-10-254 python[96727]: 2026-12-20 14:07:44,700 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:07:44 ip-172-31-10-254 python[96727]: 2026-12-20 14:07:44,810 [INFO] engine.account_manager: Queued AI reply (acc #1, grp -1005768453249, mode=reply_only, reply_to_me=True, mentioned=True): 'tu tu karke baat mat kar be'
+Dec 20 14:07:49 ip-172-31-10-254 python[96727]: 2026-12-20 14:07:49,490 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:07:52 ip-172-31-10-254 python[96727]: 2026-12-20 14:07:52,377 [INFO] httpx: HTTP Request: POST https://api.apinex.bond/v1/chat/completions "HTTP/1.1 200 OK"
+Dec 20 14:07:58 ip-172-31-10-254 python[96727]: 2026-12-20 14:07:58,127 [INFO] engine.account_manager: Skip group msg (acc #2, grp -1005768453249): group not enabled in Manage Groups
+Dec 20 14:07:58 ip-172-31-10-254 python[96727]: 2026-12-20 14:07:58,198 [INFO] engine.account_manager: Sent AI reply (acc #1, grp -1005768453249): 'Hahaha tu bhi kuch toh bol yaar 😏'
+Dec 20 14:08:14 ip-172-31-10-254 python[96727]: 2026-12-20 14:08:14,770 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+Dec 20 14:08:40 ip-172-31-10-254 python[96727]: 2026-12-20 14:08:40,049 [INFO] httpx: HTTP Request: POST https://api.telegram.org/bot8810410911:AAGtKDuJAW9Jm6lCimBF-9S5pnXCgvP9jAA/getUpdates "HTTP/1.1 200 OK"
+De

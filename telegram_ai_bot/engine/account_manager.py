@@ -32,10 +32,10 @@ logger = logging.getLogger(__name__)
 
 
 def calculate_typing_delay(text: str) -> float:
-    """Compute a realistic human typing duration proportional to reply length."""
+    """Compute a snappy, natural human typing duration proportional to reply length."""
     chars = max(1, len((text or "").strip()))
     base = chars / TYPING_CHARS_PER_SEC
-    jitter = random.uniform(-0.3, 0.7)
+    jitter = random.uniform(-0.15, 0.25)
     return round(max(MIN_TYPING_DELAY, min(MAX_TYPING_DELAY, base + jitter)), 2)
 
 
@@ -395,29 +395,37 @@ class AccountManager:
             if ai_mode == "reply_only"
             else self.context_buffer.get(account_id, group_id, limit=18)
         )
+        my_tg_id = self.account_tg_ids.get(account_id, 0)
         try:
-            reply_text = await self.ai_client.generate_group_reply(
-                account_name=str(acc.get("display_name", "Friend")),
-                persona=str(acc.get("persona", "")),
-                history=history,
-                group_title=str(gc.get("group_title", "")),
-                emoji_level=str(acc.get("emoji_level", "medium")),
-                mode=ai_mode,
-            )
-            if not reply_text or reply_text == "[SKIP]":
-                logger.info("AI returned empty/[SKIP] (acc #%s, grp %s)", account_id, group_id)
-                return
-
-            delay = calculate_typing_delay(reply_text)
+            started_at = time.monotonic()
+            # Show 'typing...' while the AI generates so replies feel instant and alive
             async with client.action(group_id, "typing"):
-                await asyncio.sleep(delay)
+                reply_text = await self.ai_client.generate_group_reply(
+                    account_name=str(acc.get("display_name", "Friend")),
+                    persona=str(acc.get("persona", "")),
+                    history=history,
+                    group_title=str(gc.get("group_title", "")),
+                    emoji_level=str(acc.get("emoji_level", "medium")),
+                    mode=ai_mode,
+                    my_tg_id=my_tg_id,
+                )
+                if not reply_text or reply_text == "[SKIP]":
+                    logger.info("AI returned empty/[SKIP] (acc #%s, grp %s)", account_id, group_id)
+                    return
+
+                elapsed = time.monotonic() - started_at
+                target_delay = calculate_typing_delay(reply_text)
+                remaining = max(0.0, target_delay - elapsed)
+                if remaining > 0.05:
+                    await asyncio.sleep(remaining)
                 sent = await client.send_message(
                     group_id,
                     reply_text,
                     reply_to=last_msg.msg_id if (is_reply_to_me or ai_mode == "reply_only") else None,
                 )
 
-            logger.info("Sent AI reply (acc #%s, grp %s): %r", account_id, group_id, reply_text[:80])
+            total_ms = int((time.monotonic() - started_at) * 1000)
+            logger.info("Sent AI reply (acc #%s, grp %s, %dms): %r", account_id, group_id, total_ms, reply_text[:80])
             self.cooldowns.mark((account_id, group_id))
             self.loop_guard.record_managed_reply(group_id)
             self.context_buffer.add(

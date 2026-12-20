@@ -121,12 +121,33 @@ class TestContextAndLoopGuard(unittest.TestCase):
 
 class TestPromptsAndBotAPI(unittest.TestCase):
     def test_prompt_builder_stays_honest_and_hinglish(self) -> None:
-        hist = [ContextMessage(1, 10, "Asha", "tum AI ho kya?")]
-        msgs = build_chat_messages("Bunty", "witty chai lover", hist, group_title="Masti GC")
+        from services.prompts import contains_ai_self_reference, user_asked_about_ai
+
+        hist = [
+            ContextMessage(1, 10, "Asha", "hello"),
+            ContextMessage(2, 99, "Bunty", "hey kya scene hai", is_managed_account=True),
+            ContextMessage(3, 10, "Asha", "tum AI ho kya?"),
+        ]
+        msgs = build_chat_messages(
+            "Bunty", "witty chai lover", hist, group_title="Masti GC", my_tg_id=99
+        )
         sys_prompt = msgs[0]["content"].lower()
         self.assertIn("hinglish", sys_prompt)
         self.assertIn("never lie", sys_prompt)
         self.assertNotIn("deny being ai", sys_prompt)
+        # Verify native multi-turn role mapping distinguishes self (assistant) vs user
+        self.assertEqual([m["role"] for m in msgs], ["system", "user", "assistant", "user"])
+        self.assertEqual(msgs[2]["content"], "hey kya scene hai")
+
+        # Casual banter does NOT prime 'AI' into the system prompt
+        casual = build_chat_messages(
+            "Bunty", "witty chai lover", [ContextMessage(1, 10, "Asha", "shitt")], my_tg_id=99
+        )
+        self.assertNotIn("ai-controlled", casual[0]["content"].lower())
+        self.assertFalse(user_asked_about_ai("bhai kya haal hai"))
+        self.assertTrue(user_asked_about_ai("tum AI ho kya?"))
+        self.assertTrue(contains_ai_self_reference("chill na, main toh sirf AI hoon 😉"))
+        self.assertFalse(contains_ai_self_reference("arre kya scene hai bhai"))
 
     def test_clean_short_reply_and_parse_lines(self) -> None:
         self.assertEqual(clean_short_reply('"Rahul: Arre mast idea hai yaar!"'), "Arre mast idea hai yaar!")
@@ -320,8 +341,8 @@ class TestTaggerHelpers(unittest.TestCase):
         self.assertFalse(should_skip_participant(SimpleNamespace(id=12345, bot=False, deleted=False)))
 
     def test_typing_delay_bounds(self) -> None:
-        self.assertGreaterEqual(calculate_typing_delay("hi"), 1.2)
-        self.assertLessEqual(calculate_typing_delay("x" * 500), 6.0)
+        self.assertGreaterEqual(calculate_typing_delay("hi"), 0.4)
+        self.assertLessEqual(calculate_typing_delay("x" * 500), 1.6)
 
 
 class TestEmojiRegistry(unittest.TestCase):
