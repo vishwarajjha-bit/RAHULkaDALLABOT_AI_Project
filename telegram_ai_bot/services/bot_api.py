@@ -117,31 +117,108 @@ def rich_divider() -> Dict[str, Any]:
     return {"type": "divider"}
 
 
-def rich_buttons(rows: Sequence[Sequence[Dict[str, Any]]]) -> Dict[str, Any]:
-    """Build an embedded interactive button block rendered INSIDE sendRichMessage."""
-    return {"type": "buttons", "buttons": [list(row) for row in rows if row]}
+def rich_buttons(rows: Sequence[Sequence[Dict[str, Any]]], align: str = "center") -> List[Dict[str, Any]]:
+    """Build official InputRichBlockButtons blocks: one block per row (1D array of 1–8 buttons).
+
+    Per Telegram Bot API 10.1+, each `type: "buttons"` block represents ONE row.
+    """
+    out: List[Dict[str, Any]] = []
+    for row in rows:
+        flat_row = [dict(b) for b in row if b]
+        if flat_row:
+            out.append({"type": "buttons", "align": align, "buttons": flat_row[:8]})
+    return out
 
 
-def rich_table(headers: Sequence[str], rows: Sequence[Sequence[str]]) -> Dict[str, Any]:
+def rich_table(
+    headers: Sequence[str],
+    rows: Sequence[Sequence[str]],
+    is_bordered: bool = True,
+    is_striped: bool = True,
+    is_compact: bool = True,
+) -> Dict[str, Any]:
+    """Build an InputRichBlockTable matching Telegram Bot API 10.1+ schema."""
     return {
         "type": "table",
+        "is_bordered": is_bordered,
+        "is_striped": is_striped,
+        "is_compact": is_compact,
         "rows": [
-            {
-                "cells": [
-                    {"text": str(h), "is_header": True}
-                    for h in headers
-                ]
-            }
+            [{"text": str(h), "is_header": True} for h in headers]
         ] + [
-            {
-                "cells": [
-                    {"text": str(cell), "is_header": False}
-                    for cell in row
-                ]
-            }
+            [{"text": str(cell), "is_header": False} for cell in row]
             for row in rows
         ],
     }
+
+
+def _rich_button_to_html(btn_dict: Dict[str, Any]) -> str:
+    """Render a button dict as a Telegram Bot API 10.1+ <tg-button> tag with custom emoji support."""
+    label_raw = str(btn_dict.get("text", ""))
+    icon_id = btn_dict.get("icon_custom_emoji_id")
+    if icon_id:
+        label_html = f'<tg-emoji emoji-id="{html.escape(str(icon_id))}">✨</tg-emoji> {html.escape(label_raw)}'
+    else:
+        label_html = html.escape(label_raw)
+
+    style = str(btn_dict.get("style") or "")
+    style_attr = f' style="{html.escape(style)}"' if style in {"primary", "success", "danger", "link"} else ""
+    if btn_dict.get("url"):
+        return f'<tg-button type="url"{style_attr} url="{html.escape(str(btn_dict["url"]))}">{label_html}</tg-button>'
+    cb_data = html.escape(str(btn_dict.get("callback_data", "")))
+    return f'<tg-button type="callback_data"{style_attr} data="{cb_data}">{label_html}</tg-button>'
+
+
+def blocks_to_rich_html(blocks: Sequence[Dict[str, Any]]) -> str:
+    """Render blocks into Telegram Bot API 10.1+ Rich HTML with native tables & embedded <tg-button-row>."""
+    def _render_text_or_html(blk: Dict[str, Any]) -> str:
+        if blk.get("html_text"):
+            return str(blk["html_text"])
+        return html.escape(str(blk.get("text", "")))
+
+    parts: List[str] = []
+    for blk in blocks:
+        btype = blk.get("type", "")
+        if btype == "section_heading":
+            lvl = max(1, min(6, int(blk.get("level", 2))))
+            parts.append(f"<h{lvl}>{_render_text_or_html(blk)}</h{lvl}>")
+        elif btype == "paragraph":
+            parts.append(f"<p>{_render_text_or_html(blk)}</p>")
+        elif btype == "block_quotation":
+            parts.append(f"<blockquote>{_render_text_or_html(blk)}</blockquote>")
+        elif btype == "divider":
+            parts.append("<hr>")
+        elif btype == "table":
+            t_rows: List[str] = []
+            for row in blk.get("rows", []):
+                cells_iter = row.get("cells", []) if isinstance(row, dict) else row
+                rendered_cells = []
+                for c in cells_iter:
+                    tag = "th" if c.get("is_header") else "td"
+                    rendered_cells.append(f"<{tag}>{html.escape(str(c.get('text', '')))}</{tag}>")
+                t_rows.append(f"<tr>{''.join(rendered_cells)}</tr>")
+            if t_rows:
+                attrs = []
+                if blk.get("is_bordered", True):
+                    attrs.append("bordered")
+                if blk.get("is_striped", True):
+                    attrs.append("striped")
+                attr_str = f" {' '.join(attrs)}" if attrs else ""
+                parts.append(f"<table{attr_str}>{''.join(t_rows)}</table>")
+        elif btype == "buttons":
+            align = str(blk.get("align") or "center")
+            btns = blk.get("buttons") or []
+            # Support both 1D flat row (official) and legacy 2D rows defensively
+            row_list = btns if (btns and isinstance(btns[0], dict)) else (btns[0] if btns else [])
+            if btns and not isinstance(btns[0], dict):
+                for r in btns:
+                    if r:
+                        inner = "".join(_rich_button_to_html(b) for b in r)
+                        parts.append(f'<tg-button-row align="{html.escape(align)}">{inner}</tg-button-row>')
+            elif row_list:
+                inner = "".join(_rich_button_to_html(b) for b in row_list)
+                parts.append(f'<tg-button-row align="{html.escape(align)}">{inner}</tg-button-row>')
+    return "\n".join(p for p in parts if p)
 
 
 def blocks_to_html(blocks: Sequence[Dict[str, Any]]) -> str:
@@ -168,7 +245,8 @@ def blocks_to_html(blocks: Sequence[Dict[str, Any]]) -> str:
         elif btype == "table":
             table_lines: List[str] = []
             for row in blk.get("rows", []):
-                cells = [str(c.get("text", "")) for c in row.get("cells", [])]
+                cells_iter = row.get("cells", []) if isinstance(row, dict) else row
+                cells = [str(c.get("text", "")) for c in cells_iter]
                 table_lines.append(" │ ".join(cells))
             if table_lines:
                 parts.append(f"<pre>{html.escape(chr(10).join(table_lines))}</pre>")
@@ -204,7 +282,7 @@ def build_rich_dashboard(
         ),
     ]
     if action_rows:
-        blocks.append(rich_buttons(action_rows))
+        blocks.extend(rich_buttons(action_rows, align="center"))
     if note:
         q_blk = rich_quote(note)
         if note_html:
@@ -212,7 +290,7 @@ def build_rich_dashboard(
         blocks.append(q_blk)
     if control_rows:
         blocks.append(rich_divider())
-        blocks.append(rich_buttons(control_rows))
+        blocks.extend(rich_buttons(control_rows, align="center"))
     return blocks
 
 
@@ -364,21 +442,31 @@ class BotAPI:
         extracted_rows: List[List[Dict[str, Any]]] = []
         for blk in blocks:
             if blk.get("type") == "buttons":
-                extracted_rows.extend([list(r) for r in (blk.get("buttons") or []) if r])
+                raw_btns = blk.get("buttons") or []
+                if raw_btns and isinstance(raw_btns[0], dict):
+                    extracted_rows.append([dict(b) for b in raw_btns])
+                else:
+                    extracted_rows.extend([list(r) for r in raw_btns if r])
             else:
                 clean_blocks.append(blk)
         return clean_blocks, extracted_rows
 
     @staticmethod
     def _clean_rich_blocks(blocks: Sequence[Dict[str, Any]], strip_styles: bool = False) -> List[Dict[str, Any]]:
-        """Drop internal html_text helper keys before sending to Telegram sendRichMessage."""
+        """Normalize blocks to strict Telegram Bot API 10.1+ InputRichBlock JSON schema."""
         cleaned: List[Dict[str, Any]] = []
         for blk in blocks:
             item = {k: v for k, v in blk.items() if k != "html_text"}
-            if strip_styles and item.get("type") == "buttons":
+            if item.get("type") == "buttons":
+                raw_btns = item.get("buttons") or []
+                # Ensure flat 1D row of RichMessageButton (no icon_custom_emoji_id allowed here)
+                flat_source = raw_btns if (raw_btns and isinstance(raw_btns[0], dict)) else (
+                    [b for r in raw_btns for b in r] if raw_btns else []
+                )
+                drop_keys = {"icon_custom_emoji_id", "style"} if strip_styles else {"icon_custom_emoji_id"}
                 item["buttons"] = [
-                    [{k: v for k, v in b.items() if k not in {"style", "icon_custom_emoji_id"}} for b in row]
-                    for row in (item.get("buttons") or [])
+                    {k: v for k, v in b.items() if k not in drop_keys}
+                    for b in flat_source[:8]
                 ]
             cleaned.append(item)
         return cleaned
@@ -389,33 +477,51 @@ class BotAPI:
         blocks: Sequence[Dict[str, Any]],
         buttons: Optional[List[List[Dict[str, Any]]]] = None,
     ) -> Dict[str, Any]:
-        """Send Bot API 10.1+ rich block message with embedded buttons and 3-tier fallback:
-        1) sendRichMessage with embedded 'buttons' blocks inside the message body
-        2) sendRichMessage with buttons moved to reply_markup inline_keyboard
-        3) Standard HTML sendMessage with reply_markup inline_keyboard
+        """Send Bot API 10.1+ rich block message with embedded buttons and 4-tier fallback:
+        1) sendRichMessage with rich_message.html (<table bordered striped> + <tg-button-row> + <tg-emoji>)
+        2) sendRichMessage with structured blocks (1D InputRichBlockButtons per row)
+        3) sendRichMessage with buttons moved to reply_markup inline_keyboard
+        4) Standard HTML sendMessage with reply_markup inline_keyboard
         """
         plain_blocks, embedded_rows = self._strip_embedded_buttons(blocks)
         fallback_buttons = buttons if buttons is not None else (embedded_rows or None)
 
         if self._rich_supported is not False:
-            # Tier 1: Try embedded buttons directly INSIDE the rich message body
+            # Tier 1: Rich HTML with native <tg-button-row> & <tg-emoji> INSIDE embedded buttons
             if embedded_rows:
                 try:
-                    payload_embedded: Dict[str, Any] = {
-                        "chat_id": chat_id,
-                        "rich_message": {"blocks": self._clean_rich_blocks(blocks, strip_styles=(self._style_supported is False))},
-                    }
-                    res = await self.call("sendRichMessage", payload_embedded)
+                    rich_html = blocks_to_rich_html(blocks)
+                    res = await self.call(
+                        "sendRichMessage",
+                        {"chat_id": chat_id, "rich_message": {"html": rich_html}},
+                    )
                     self._rich_supported = True
                     return res
                 except RuntimeError as exc:
                     err_low = str(exc).lower()
-                    if "method not found" in err_low or "sendrichmessage" in err_low or "404" in err_low:
+                    logger.warning("Rich HTML (<tg-button-row>) rejected: %s", exc)
+                    if "method not found" in err_low or "404" in err_low:
                         self._rich_supported = False
-                    else:
-                        logger.debug("Embedded rich buttons fallback to reply_markup: %s", exc)
 
-            # Tier 2: Rich blocks with traditional reply_markup inline_keyboard
+            # Tier 2: Structured blocks with official flat 1D InputRichBlockButtons per row
+            if self._rich_supported is not False and embedded_rows:
+                try:
+                    res = await self.call(
+                        "sendRichMessage",
+                        {
+                            "chat_id": chat_id,
+                            "rich_message": {"blocks": self._clean_rich_blocks(blocks, strip_styles=(self._style_supported is False))},
+                        },
+                    )
+                    self._rich_supported = True
+                    return res
+                except RuntimeError as exc:
+                    err_low = str(exc).lower()
+                    logger.warning("Rich blocks (InputRichBlockButtons) rejected: %s", exc)
+                    if "method not found" in err_low or "404" in err_low:
+                        self._rich_supported = False
+
+            # Tier 3: Rich blocks with traditional reply_markup inline_keyboard
             if self._rich_supported is not False:
                 payload: Dict[str, Any] = {
                     "chat_id": chat_id,
@@ -429,12 +535,11 @@ class BotAPI:
                     return res
                 except RuntimeError as exc:
                     err_low = str(exc).lower()
-                    if "method not found" in err_low or "sendrichmessage" in err_low or "404" in err_low:
+                    logger.warning("sendRichMessage (reply_markup) rejected: %s", exc)
+                    if "method not found" in err_low or "404" in err_low:
                         self._rich_supported = False
-                    else:
-                        logger.debug("sendRichMessage fallback triggered: %s", exc)
 
-        # Tier 3: Standard HTML message with RGB buttons & custom emoji icons
+        # Tier 4: Standard HTML message with RGB buttons & custom emoji icons
         return await self.send_message(chat_id, blocks_to_html(blocks), buttons=fallback_buttons, parse_mode="HTML")
 
     async def send_reveal_dashboard(

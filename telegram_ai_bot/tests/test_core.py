@@ -24,6 +24,7 @@ from services.bot_api import (
     BotAPI,
     auto_button_style,
     blocks_to_html,
+    blocks_to_rich_html,
     build_inline_button,
     build_rich_dashboard,
     chunk_reveal_frames,
@@ -146,12 +147,29 @@ class TestPromptsAndBotAPI(unittest.TestCase):
             action_rows=action_rows,
             control_rows=control_rows,
         )
-        # Verify embedded button blocks live directly INSIDE the rich message body
+        # Verify official 1D InputRichBlockButtons schema: ONE flat block per row
         btn_blocks = [b for b in blocks if b.get("type") == "buttons"]
-        self.assertEqual(len(btn_blocks), 2)
+        expected_rows = len(action_rows) + len(control_rows)
+        self.assertEqual(len(btn_blocks), expected_rows)
+        for bb in btn_blocks:
+            self.assertEqual(bb.get("align"), "center")
+            self.assertTrue(all(isinstance(item, dict) for item in bb["buttons"]))
+
+        cleaned = BotAPI._clean_rich_blocks(blocks)
+        for blk in cleaned:
+            self.assertNotIn("html_text", blk)
+            if blk.get("type") == "buttons":
+                for b in blk["buttons"]:
+                    self.assertNotIn("icon_custom_emoji_id", b)
+
+        rich_html = blocks_to_rich_html(blocks)
+        self.assertIn("<table bordered striped>", rich_html)
+        self.assertIn('<tg-button-row align="center">', rich_html)
+        self.assertIn('<tg-button type="callback_data" style="success" data="acc:add">', rich_html)
+
         plain_blocks, extracted = BotAPI._strip_embedded_buttons(blocks)
         self.assertFalse(any(b.get("type") == "buttons" for b in plain_blocks))
-        self.assertEqual(len(extracted), len(action_rows) + len(control_rows))
+        self.assertEqual(len(extracted), expected_rows)
 
         # Verify premium fonts applied cleanly and button text uses small caps
         self.assertIn(to_sans_bold("AI Controller"), blocks[0]["text"])
