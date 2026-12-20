@@ -1,13 +1,8 @@
-"""Premium Custom Emoji & Sticker Registry with real Telegram Bot API extraction.
+"""Semantic Telegram Premium Custom Emoji & Sticker Registry.
 
-Never fabricates fake 64-bit Telegram custom_emoji_id numbers.
-Instead, it:
-1. Ships expressive Unicode emoji defaults for every UI slot so the bot looks
-   vibrant immediately on all Telegram clients.
-2. Lets admins auto-import REAL custom_emoji_id values from any Telegram emoji
-   pack (t.me/addemoji/...), sticker pack (t.me/addstickers/...), or forwarded
-   message containing premium emojis/stickers — saved in SQLite and applied
-   everywhere (inline buttons, Rich Messages, HTML fallbacks, and welcome/done stickers).
+Strictly matches imported Telegram custom emojis to UI slots by their ACTUAL
+base Unicode emoji meaning (never blindly assigns random emojis to unrelated
+buttons!). Admins can also bind a specific custom emoji to any exact slot.
 """
 
 from __future__ import annotations
@@ -64,6 +59,84 @@ DEFAULT_EMOJIS: Dict[str, str] = {
     "turtle": "🐢",
 }
 
+# UI Slot -> Strict meaning-equivalent Unicode emojis (normalized without VS16)
+SEMANTIC_SYNONYMS: Dict[str, Tuple[str, ...]] = {
+    "brand": ("🤖", "👾", "🧠", "🦾"),
+    "spark": ("✨", "🌟", "💫", "⭐", "🌠"),
+    "fire": ("🔥", "💥", "🌋", "🧨"),
+    "crown": ("👑", "🏆", "🥇", "🎖"),
+    "gem": ("💎", "💠", "🔷", "🔮", "🪙"),
+    "online": ("🟢", "💚", "🟩", "🔋"),
+    "offline": ("🔴", "🟥", "⛔", "📴"),
+    "add": ("➕", "🆕", "📥", "✚"),
+    "accounts": ("👥", "👤", "🧑‍🤝‍🧑", "🫂", "👨‍👩‍👧"),
+    "rocket": ("🚀", "🛫", "✈", "🛸", "☄"),
+    "schedule": ("⏰", "⏱", "⏳", "⌛", "🕒", "📅", "🗓"),
+    "dm": ("💬", "💌", "✉", "📨", "📩", "🗨"),
+    "anim": ("🪄", "🎆", "🎇", "🎨", "🌈"),
+    "backup": ("💾", "💿", "🗄", "📦", "📁", "🗂"),
+    "admin": ("🛡", "🔒", "👮", "⚖"),
+    "pause": ("⏸", "⏹", "🔕", "💤"),
+    "resume": ("▶", "⏩", "🔔", "🎬"),
+    "refresh": ("🔄", "🔁", "🔃", "🔃"),
+    "stop": ("🛑", "🚫", "✋", "🚨"),
+    "back": ("🔙", "⬅", "◀", "↩"),
+    "home": ("🏠", "🏡", "🏘"),
+    "check": ("✅", "✔", "☑", "👍"),
+    "cancel": ("❌", "✖", "❎", "👎"),
+    "warn": ("⚠", "❗", "‼", "❕"),
+    "ghost": ("👻", "🫥", "🕶", "🕵"),
+    "pin": ("📌", "📍", "📎", "🔖"),
+    "trash": ("🗑", "🧹", "🔥"),
+    "persona": ("🎭", "🤡", "🦊", "🦁", "🐼"),
+    "emoji": ("😎", "😜", "😄", "😁", "🥳", "🤪"),
+    "group": ("📂", "📁", "🗂", "📚"),
+    "media": ("🖼", "📸", "📷", "🎥", "🎞"),
+    "link": ("🔗", "🌐", "🔌"),
+    "log": ("📋", "📝", "📄", "📜", "🧾"),
+    "restore": ("♻", "🔄", "🩺"),
+    "key": ("🔐", "🔑", "🗝", "🔒"),
+    "bolt": ("⚡", "🌩", "🔋", "💢"),
+    "chat": ("💭", "🗨", "💬", "🗣"),
+    "target": ("🎯", "🏹", "📍"),
+    "speed": ("🏎", "💨", "⚡", "🐆"),
+    "turtle": ("🐢", "🐌", "🦥"),
+}
+
+# Friendly labels for the manual single-slot binder UI
+SLOT_LABELS: Dict[str, str] = {
+    "brand": "Bot Title / Brand",
+    "spark": "Spark / Highlights",
+    "add": "Add Account",
+    "accounts": "Accounts List",
+    "rocket": "Revive & Tag GC",
+    "schedule": "Schedules",
+    "dm": "DM Auto-Reply",
+    "anim": "Start Animation",
+    "backup": "Backup & Restore",
+    "admin": "Security / Admin Note",
+    "crown": "Sub-Admins",
+    "pause": "Pause All AI",
+    "resume": "Resume All AI",
+    "stop": "STOP TAGGING",
+    "refresh": "Refresh Button",
+    "home": "Home / Dashboard",
+    "check": "Success / Confirm",
+    "cancel": "Cancel Button",
+    "ghost": "Emoji Ghost Tag",
+    "pin": "Auto-Pin",
+    "trash": "Delete / Clear",
+    "fire": "APInex Model",
+    "gem": "Premium Menu",
+    "bolt": "Subtitle Accent",
+    "chat": "Active Groups",
+}
+
+
+def _normalize_emoji(value: str) -> str:
+    """Strip variation selectors (FE0F/FE0E) so '⚠️' matches '⚠' reliably."""
+    return (value or "").replace("\ufe0f", "").replace("\ufe0e", "").strip()
+
 
 def extract_pack_short_name(raw_input: str) -> Optional[str]:
     """Extract sticker/emoji pack short name from a Telegram link or raw slug."""
@@ -87,11 +160,10 @@ def extract_custom_emojis_from_message(message: Dict[str, Any]) -> List[Tuple[st
         if ent.get("type") == "custom_emoji" and ent.get("custom_emoji_id"):
             offset = int(ent.get("offset", 0))
             length = int(ent.get("length", 1))
-            # UTF-16 safe slice fallback for standard emoji char
             encoded = text.encode("utf-16-le")
-            fb = encoded[offset * 2 : (offset + length) * 2].decode("utf-16-le", errors="ignore") or "✨"
-            results.append((fb, str(ent["custom_emoji_id"])))
-    # Also dedupe preserving order
+            fb = encoded[offset * 2 : (offset + length) * 2].decode("utf-16-le", errors="ignore") or ""
+            if fb:
+                results.append((fb, str(ent["custom_emoji_id"])))
     seen = set()
     unique: List[Tuple[str, str]] = []
     for fb, eid in results:
@@ -102,13 +174,13 @@ def extract_custom_emojis_from_message(message: Dict[str, Any]) -> List[Tuple[st
 
 
 class EmojiRegistry:
-    """In-memory + SQLite-backed store of real Telegram premium custom emoji IDs & sticker IDs."""
+    """In-memory + SQLite-backed store of semantically matched Telegram custom emoji IDs."""
 
     def __init__(self, db: Any = None, default_packs: Optional[List[str]] = None) -> None:
         self.db = db
         self.default_packs = list(default_packs or [])
         self.slot_ids: Dict[str, str] = {}          # slot_name -> real custom_emoji_id
-        self.pool: List[Tuple[str, str]] = []       # [(fallback_unicode, custom_emoji_id), ...]
+        self.pool: List[Tuple[str, str]] = []       # [(base_unicode, custom_emoji_id), ...]
         self.welcome_sticker_id: str = ""
         self.done_sticker_id: str = ""
 
@@ -132,38 +204,62 @@ class EmojiRegistry:
         if self.db is None:
             return
         await self.db.set_setting("premium_emoji_slots", json.dumps(self.slot_ids))
-        await self.db.set_setting("premium_emoji_pool", json.dumps(self.pool[:200]))
+        await self.db.set_setting("premium_emoji_pool", json.dumps(self.pool[:300]))
         await self.db.set_setting("welcome_sticker_id", self.welcome_sticker_id)
         await self.db.set_setting("done_sticker_id", self.done_sticker_id)
 
-    def add_pairs(self, pairs: List[Tuple[str, str]]) -> int:
-        """Register real (fallback_emoji, custom_emoji_id) pairs and auto-map matching UI slots."""
+    def add_pairs(self, pairs: List[Tuple[str, str]]) -> Dict[str, int]:
+        """Store real custom emoji IDs and bind ONLY semantically matching UI slots."""
         existing_ids = {eid for _fb, eid in self.pool}
         added = 0
+        matched_slots = 0
+
         for fb, eid in pairs:
             if not eid or not str(eid).isdigit():
                 continue
             eid_s = str(eid)
+            norm_fb = _normalize_emoji(fb)
             if eid_s not in existing_ids:
                 self.pool.append((fb, eid_s))
                 existing_ids.add(eid_s)
                 added += 1
-            # Auto-bind any UI slot whose Unicode fallback matches
-            for slot, default_uni in DEFAULT_EMOJIS.items():
-                if default_uni == fb and slot not in self.slot_ids:
-                    self.slot_ids[slot] = eid_s
-        return added
 
-    def auto_fill_slots_from_pool(self) -> int:
-        """Fill unbound UI slots cyclically from the imported premium pool for maximum flair."""
-        if not self.pool:
-            return 0
-        bound = 0
-        for idx, slot in enumerate(DEFAULT_EMOJIS.keys()):
-            if slot not in self.slot_ids:
-                self.slot_ids[slot] = self.pool[idx % len(self.pool)][1]
-                bound += 1
-        return bound
+            if not norm_fb:
+                continue
+
+            # Pass 1: exact base emoji match
+            for slot, default_uni in DEFAULT_EMOJIS.items():
+                if slot not in self.slot_ids and _normalize_emoji(default_uni) == norm_fb:
+                    self.slot_ids[slot] = eid_s
+                    matched_slots += 1
+
+            # Pass 2: curated semantic synonym match (e.g. 📦 -> backup, 🏆 -> crown)
+            for slot, synonyms in SEMANTIC_SYNONYMS.items():
+                if slot not in self.slot_ids:
+                    norm_syns = {_normalize_emoji(s) for s in synonyms}
+                    if norm_fb in norm_syns:
+                        self.slot_ids[slot] = eid_s
+                        matched_slots += 1
+
+        return {"added": added, "matched_slots": matched_slots}
+
+    def match_pool_semantically(self) -> int:
+        """Re-run strict semantic matching over the existing pool (no random assignments!)."""
+        res = self.add_pairs(list(self.pool))
+        return res["matched_slots"]
+
+    def set_slot(self, slot: str, custom_emoji_id: str, base_emoji: str = "") -> bool:
+        """Manually pin an exact custom_emoji_id to a specific UI slot."""
+        if slot not in DEFAULT_EMOJIS or not str(custom_emoji_id).isdigit():
+            return False
+        eid_s = str(custom_emoji_id)
+        self.slot_ids[slot] = eid_s
+        if all(existing != eid_s for _fb, existing in self.pool):
+            self.pool.append((base_emoji or DEFAULT_EMOJIS[slot], eid_s))
+        return True
+
+    def clear_slot(self, slot: str) -> None:
+        self.slot_ids.pop(slot, None)
 
     async def clear(self) -> None:
         self.slot_ids.clear()
@@ -179,7 +275,7 @@ class EmojiRegistry:
         return DEFAULT_EMOJIS.get(slot, "✨")
 
     def render_html(self, slot: str, custom_fallback: Optional[str] = None) -> str:
-        """Render <tg-emoji emoji-id='...'>...</tg-emoji> when real ID exists, else vibrant Unicode."""
+        """Render <tg-emoji emoji-id='...'>...</tg-emoji> when slot has a verified semantic match."""
         fb = custom_fallback or self.get_unicode(slot)
         eid = self.get_id(slot)
         if eid:
@@ -187,7 +283,6 @@ class EmojiRegistry:
         return fb
 
     def render_rich_span(self, slot: str, custom_fallback: Optional[str] = None) -> Dict[str, Any]:
-        """Return a Bot API 10.1+ RichText element (custom_emoji if bound, else text)."""
         fb = custom_fallback or self.get_unicode(slot)
         eid = self.get_id(slot)
         if eid:
@@ -195,7 +290,6 @@ class EmojiRegistry:
         return {"type": "text", "text": fb}
 
     def render_button_props(self, slot: str) -> Tuple[str, Optional[str]]:
-        """Return (label_prefix_unicode, icon_custom_emoji_id)."""
         eid = self.get_id(slot)
         if eid:
             return ("", eid)

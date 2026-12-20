@@ -67,9 +67,13 @@ async def run_bot() -> None:
                 if st.get("custom_emoji_id")
             ]
             if pairs:
-                emojis.add_pairs(pairs)
-                emojis.auto_fill_slots_from_pool()
-                logger.info("Loaded %d premium emojis from pack '%s'", len(pairs), pack_slug)
+                stats = emojis.add_pairs(pairs)
+                logger.info(
+                    "Loaded %d custom emojis from '%s' (%d semantically matched to UI slots)",
+                    stats["added"],
+                    pack_slug,
+                    stats["matched_slots"],
+                )
         except Exception as exc:
             logger.warning("Could not load premium emoji pack '%s': %s", pack_slug, exc)
     await emojis.save()

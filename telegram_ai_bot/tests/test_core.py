@@ -202,14 +202,28 @@ class TestEmojiRegistry(unittest.TestCase):
         self.assertEqual(pairs, [("🔥", "5368324170671202286")])
 
         reg = EmojiRegistry()
-        added = reg.add_pairs(pairs)
-        self.assertEqual(added, 1)
+        stats = reg.add_pairs(pairs)
+        self.assertEqual(stats["added"], 1)
         self.assertEqual(reg.get_id("fire"), "5368324170671202286")
+        # Crucial: unrelated slots MUST stay None instead of getting a random fire emoji!
+        self.assertIsNone(reg.get_id("add"))
+        self.assertIsNone(reg.get_id("backup"))
         self.assertIn('<tg-emoji emoji-id="5368324170671202286">', reg.render_html("fire"))
 
-        reg.auto_fill_slots_from_pool()
+        # Synonym matching works semantically (📦 -> backup)
+        syn_stats = reg.add_pairs([("📦", "5999999999999999999")])
+        self.assertEqual(reg.get_id("backup"), "5999999999999999999")
+        self.assertGreaterEqual(syn_stats["matched_slots"], 1)
+
+        # Manual exact slot bind works for any chosen button
+        self.assertTrue(reg.set_slot("add", "5111111111111111111", base_emoji="➕"))
         btn_obj = icon_btn("Add Account", "acc:add", "add", reg, style="success")
-        self.assertEqual(btn_obj["icon_custom_emoji_id"], "5368324170671202286")
+        self.assertEqual(btn_obj["icon_custom_emoji_id"], "5111111111111111111")
+
+        # Unbound slot keeps its clean default Unicode prefix and no random icon id
+        pause_btn = icon_btn("Pause", "dash:pause_all", "pause", reg, style="danger")
+        self.assertNotIn("icon_custom_emoji_id", pause_btn)
+        self.assertTrue(pause_btn["text"].startswith("⏸"))
 
 
 if __name__ == "__main__":
