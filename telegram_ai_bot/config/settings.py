@@ -84,7 +84,7 @@ class Settings:
     default_global_dm_reply: str = (
         "Abhi thoda busy hoon yaar, thodi der me reply karta hoon! (AI-controlled account)"
     )
-    default_dm_cooldown_hours: int = 12
+    default_dm_cooldown_hours: int = 0
     default_max_bot_exchanges: int = 2
     default_debounce_seconds: float = 1.2
     log_channel_id: Optional[int] = None
@@ -151,7 +151,7 @@ def load_settings(env_path: Optional[str] = None) -> Settings:
             "DEFAULT_GLOBAL_DM_REPLY",
             "Abhi thoda busy hoon yaar, thodi der me reply karta hoon! (AI-controlled account)",
         ).strip(),
-        default_dm_cooldown_hours=max(1, _parse_int(os.getenv("DEFAULT_DM_COOLDOWN_HOURS"), 12)),
+        default_dm_cooldown_hours=max(0, _parse_int(os.getenv("DEFAULT_DM_COOLDOWN_HOURS"), 0)),
         default_max_bot_exchanges=max(1, _parse_int(os.getenv("DEFAULT_MAX_BOT_EXCHANGES"), 2)),
         default_debounce_seconds=max(0.4, _parse_float(os.getenv("DEFAULT_DEBOUNCE_SECONDS"), 1.2)),
         log_channel_id=log_ch,

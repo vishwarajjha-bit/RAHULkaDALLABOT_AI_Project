@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     emoji_level TEXT DEFAULT 'medium',
     dm_enabled INTEGER DEFAULT 1,
     dm_custom_reply TEXT DEFAULT '',
-    dm_cooldown_hours INTEGER DEFAULT 12,
+    dm_cooldown_hours INTEGER DEFAULT 0,
     is_active INTEGER DEFAULT 1,
     status TEXT DEFAULT 'ready',
     last_error TEXT DEFAULT '',
@@ -110,6 +110,15 @@ class Database:
         await self._conn.execute("PRAGMA journal_mode=WAL;")
         await self._conn.execute("PRAGMA foreign_keys=ON;")
         await self._conn.executescript(SCHEMA_SQL)
+        # One-time migration: switch existing accounts from old 12h lockout to reply-on-every-DM (0h)
+        async with self._conn.execute("SELECT value FROM settings WHERE key = 'dm_cd_every_v1'") as cur:
+            migrated = await cur.fetchone()
+        if not migrated:
+            await self._conn.execute("UPDATE accounts SET dm_cooldown_hours = 0")
+            await self._conn.execute(
+                "INSERT INTO settings(key, value) VALUES('dm_cd_every_v1', '1') "
+                "ON CONFLICT(key) DO UPDATE SET value = '1'"
+            )
         await self._conn.commit()
 
     async def close(self) -> None:
@@ -183,7 +192,7 @@ class Database:
         phone_masked: str,
         encrypted_session: str,
         persona: str,
-        dm_cooldown_hours: int = 12,
+        dm_cooldown_hours: int = 0,
     ) -> int:
         now = time.time()
         await self.conn.execute(
@@ -416,7 +425,7 @@ class Database:
                 phone_masked=str(acc.get("phone_masked", "***")),
                 encrypted_session=str(enc_sess),
                 persona=str(acc.get("persona", "")),
-                dm_cooldown_hours=int(acc.get("dm_cooldown_hours", 12)),
+                dm_cooldown_hours=int(acc.get("dm_cooldown_hours", 0)),
             )
             await self.update_account(
                 new_id,

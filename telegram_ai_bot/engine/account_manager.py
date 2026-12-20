@@ -32,10 +32,10 @@ logger = logging.getLogger(__name__)
 
 
 def calculate_typing_delay(text: str) -> float:
-    """Compute a snappy, natural human typing duration proportional to reply length."""
+    """Compute a realistic human phone-typing duration proportional to reply length."""
     chars = max(1, len((text or "").strip()))
     base = chars / TYPING_CHARS_PER_SEC
-    jitter = random.uniform(-0.15, 0.25)
+    jitter = random.uniform(-0.25, 0.55)
     return round(max(MIN_TYPING_DELAY, min(MAX_TYPING_DELAY, base + jitter)), 2)
 
 
@@ -268,6 +268,8 @@ class AccountManager:
             sender_name = "Admin"
 
         if event.is_private:
+            if getattr(event, "out", False):
+                return
             await self._handle_dm(account_id, acc, client, event, sender_id)
             return
 
@@ -485,10 +487,14 @@ class AccountManager:
             return
 
         try:
-            delay = calculate_typing_delay(reply_text)
+            delay = min(2.0, calculate_typing_delay(reply_text))
             async with client.action(sender_id, "typing"):
                 await asyncio.sleep(delay)
-                await client.send_message(sender_id, reply_text)
+                await client.send_message(
+                    sender_id,
+                    reply_text,
+                    reply_to=getattr(event, "id", None) or None,
+                )
             if cd_hours > 0:
                 self.cooldowns.mark(cd_key)
             logger.info(

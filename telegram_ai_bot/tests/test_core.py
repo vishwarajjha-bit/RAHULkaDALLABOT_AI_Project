@@ -351,8 +351,11 @@ class TestTaggerHelpers(unittest.TestCase):
         self.assertFalse(should_skip_participant(SimpleNamespace(id=12345, bot=False, deleted=False)))
 
     def test_typing_delay_bounds(self) -> None:
-        self.assertGreaterEqual(calculate_typing_delay("hi"), 0.4)
-        self.assertLessEqual(calculate_typing_delay("x" * 500), 1.6)
+        short_d = calculate_typing_delay("hi")
+        long_d = calculate_typing_delay("x" * 100)
+        self.assertGreaterEqual(short_d, 1.0)
+        self.assertLess(short_d, long_d)
+        self.assertLessEqual(calculate_typing_delay("x" * 500), 10.0)
 
 
 class TestEmojiRegistry(unittest.TestCase):

@@ -80,7 +80,7 @@ class AccountsUI:
         dm_preview = (acc.get("dm_custom_reply") or "").strip() or "(Global Default)"
 
         dm_cd_raw = acc.get("dm_cooldown_hours")
-        dm_cd = 12 if dm_cd_raw is None else max(0, int(dm_cd_raw))
+        dm_cd = 0 if dm_cd_raw is None else max(0, int(dm_cd_raw))
         cd_label = "Every DM" if dm_cd == 0 else f"{dm_cd}h"
         tbl = rich_table(
             headers=[to_small_caps("Field"), to_small_caps("Value")],
@@ -294,9 +294,9 @@ class AccountsUI:
             await self.show_account_detail(chat_id, msg_id, account_id)
         elif action == "dm_cd":
             acc = await self.ctx.db.get_account(account_id)
-            order = [12, 6, 1, 0]
+            order = [0, 1, 6, 12]
             raw_curr = (acc or {}).get("dm_cooldown_hours")
-            curr = 12 if raw_curr is None else max(0, int(raw_curr))
+            curr = 0 if raw_curr is None else max(0, int(raw_curr))
             nxt = order[(order.index(curr) + 1) % len(order)] if curr in order else 0
             await self.ctx.db.update_account(account_id, dm_cooldown_hours=nxt)
             self.ctx.accounts.clear_dm_cooldowns(account_id)
